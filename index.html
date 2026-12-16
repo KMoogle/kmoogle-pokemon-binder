@@ -137,73 +137,88 @@ function buildPages() {
   if (currentPage >= pages.length) currentPage = 0;
   renderPage();
 }
-
 function renderPage() {
   const grid = document.getElementById('cardGrid');
-  if (!pages.length || !pages[currentPage].cards.length) { grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`; document.getElementById('pageLabel').textContent = 'Page 0 of 0'; return; }
+  if (!pages.length || !pages[currentPage].cards.length) {
+    grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`;
+    document.getElementById('pageLabel').textContent = 'Page 0 of 0';
+    return;
+  }
   const page = pages[currentPage], myId = currentUser?.user_metadata?.provider_id, canTrade = currentUser && myId && selectedBinder.twitch_user_id !== myId;
   grid.innerHTML = page.cards.map(c => {
     const safeName = encodeURIComponent(c.Name), safeSet = encodeURIComponent(c.Set);
     return `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${safeName}" data-set="${safeSet}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`;
   }).join('');
   grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
-document.getElementById('pageLabel').textContent = Page ${currentPage + 1} / ${pages.length} — ${page.title};
-document.getElementById('prevBtn').disabled = currentPage === 0;
-document.getElementById('nextBtn').disabled = currentPage >= pages.length - 1;
+  document.getElementById('pageLabel').textContent = `Page ${currentPage + 1} / ${pages.length} — ${page.title}`;
+  document.getElementById('prevBtn').disabled = currentPage === 0;
+  document.getElementById('nextBtn').disabled = currentPage >= pages.length - 1;
 }
+
 async function fixCardImage(imgEl) {
-if (imgEl.dataset.tried) return;
-imgEl.dataset.tried = "1";
-const name = decodeURIComponent(imgEl.dataset.name || ""), set = decodeURIComponent(imgEl.dataset.set || ""), cacheKey = ${name}|${set};
-if (imageCache[cacheKey]) { imgEl.src = imageCache[cacheKey]; return; }
-try {
-const res = await fetch(https://${"api.tcgdex.net"}/v2/en/cards?name=${encodeURIComponent(name)});
-const list = await res.json();
-const withImg = (list || []).find(item => item.image);
-if (withImg) { const url = withImg.image + "/high.png"; imageCache[cacheKey] = url; imgEl.src = url; return; }
-} catch (e) {}
-try {
-const q = encodeURIComponent(name:"${name.replace(/"/g, '')}");
-const res = await fetch(https://${"api.pokemontcg.io"}/v2/cards?q=${q}&pageSize=1);
-const json = await res.json();
-const found = json?.data?.[0]?.images?.large;
-if (found) { imageCache[cacheKey] = found; imgEl.src = found; return; }
-} catch (e) {}
-imgEl.src = FALLBACK_IMG;
+  if (imgEl.dataset.tried) return;
+  imgEl.dataset.tried = "1";
+  const name = decodeURIComponent(imgEl.dataset.name || ""), set = decodeURIComponent(imgEl.dataset.set || ""), cacheKey = `${name}|${set}`;
+  if (imageCache[cacheKey]) { imgEl.src = imageCache[cacheKey]; return; }
+  try {
+    const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/cards?name=${encodeURIComponent(name)}`);
+    const list = await res.json();
+    const withImg = Array.isArray(list) ? list.find(item => item.image) : null;
+    if (withImg) { const url = withImg.image + "/high.png"; imageCache[cacheKey] = url; imgEl.src = url; return; }
+  } catch (e) {}
+  try {
+    const q = encodeURIComponent(`name:"${name.replace(/"/g, '')}"`);
+    const res = await fetch(`https://${"api.pokemontcg.io"}/v2/cards?q=${q}&pageSize=1`);
+    const json = await res.json();
+    const found = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.large;
+    if (found) { imageCache[cacheKey] = found; imgEl.src = found; return; }
+  } catch (e) {}
+  imgEl.src = FALLBACK_IMG;
 }
+
 function changePage(delta) { currentPage = Math.max(0, Math.min(pages.length - 1, currentPage + delta)); renderPage(); }
+
 function openTradeModal(targetCard) {
-const myBinder = allBinders.find(b => b.twitch_user_id === currentUser?.user_metadata?.provider_id);
-if (!myBinder || !myBinder.cards?.length) { alert("You don't have any cards to trade yet!"); return; }
-pendingTargetCard = targetCard;
-document.getElementById('tradeTargetText').innerHTML = Requesting <strong>${targetCard.Name}</strong> [${targetCard.Set}] from <strong>${selectedBinder.twitch_username}</strong>;
-document.getElementById('offerSelect').innerHTML = myBinder.cards.map((c, i) => <option value="${i}">${c.Name} [${c.Set}] (Owned: ${c.Count})</option>).join('');
-document.getElementById('tradeModal').style.display = 'flex';
+  const myBinder = allBinders.find(b => b.twitch_user_id === currentUser?.user_metadata?.provider_id);
+  if (!myBinder || !myBinder.cards?.length) { alert("You don't have any cards to trade yet!"); return; }
+  pendingTargetCard = targetCard;
+  document.getElementById('tradeTargetText').innerHTML = `Requesting <strong>${targetCard.Name}</strong> [${targetCard.Set}] from <strong>${selectedBinder.twitch_username}</strong>`;
+  document.getElementById('offerSelect').innerHTML = myBinder.cards.map((c, i) => `<option value="${i}">${c.Name} [${c.Set}] (Owned: ${c.Count})</option>`).join('');
+  document.getElementById('tradeModal').style.display = 'flex';
 }
+
 function closeTradeModal() { document.getElementById('tradeModal').style.display = 'none'; }
+
 async function submitTrade() {
-const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
-const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards[document.getElementById('offerSelect').value];
-const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
-closeTradeModal();
-if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
+  const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
+  const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards.at(Number(document.getElementById('offerSelect').value));
+  const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
+  closeTradeModal();
+  if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
 }
+
 async function loadTrades() {
-const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
-const myId = currentUser?.user_metadata?.provider_id, incomingCount = (trades || []).filter(t => t.to_user_id === myId).length;
-document.getElementById('tradeBadge').textContent = incomingCount ? (${incomingCount}) : '';
-const list = document.getElementById('tradesList');
-if (!trades || !trades.length) { list.innerHTML = <p style="color:var(--muted);">No active trade offers right now.</p>; return; }
-list.innerHTML = trades.map(t => <div class="trade-box"><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}] ➔ wants <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] from <strong>${t.to_username}</strong></div><div>${t.to_user_id === myId ? Accept Decline: ''}${t.from_user_id === myId ?Cancel Offer : ''}</div></div>).join('');
+  const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
+  const myId = currentUser?.user_metadata?.provider_id, incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
+  document.getElementById('tradeBadge').textContent = incomingCount ? `(${incomingCount})` : '';
+  const list = document.getElementById('tradesList');
+  if (!trades || !trades.length) { list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`; return; }
+  list.innerHTML = trades.map(t => `<div class="trade-box"><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}] ➔ wants <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] from <strong>${t.to_username}</strong></div><div>${t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : ''}${t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : ''}</div></div>`).join('');
 }
+
 async function respondTrade(tradeId, accept) {
-if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
-else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
-location.reload();
+  if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
+  else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
+  location.reload();
 }
+
 function switchTab(tab) {
-document.getElementById('binderView').style.display = tab === 'binder' ? 'block' : 'none';
-document.getElementById('tradesView').style.display = tab === 'trades' ? 'block' : 'none';
-document.getElementById('tabBinder').classList.toggle('active', tab === 'binder');
-document.getElementById('tabTrades').classList.toggle('active', tab === 'trades');
+  document.getElementById('binderView').style.display = tab === 'binder' ? 'block' : 'none';
+  document.getElementById('tradesView').style.display = tab === 'trades' ? 'block' : 'none';
+  document.getElementById('tabBinder').classList.toggle('active', tab === 'binder');
+  document.getElementById('tabTrades').classList.toggle('active', tab === 'trades');
 }
+</script>
+</body>
+</html>
+
