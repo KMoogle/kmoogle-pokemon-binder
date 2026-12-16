@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KMoogle's Lair — Pokémon Binder & Trading Hub</title>
+<script>
+  const sbScript = document.createElement('script');
+  sbScript.src = "https://" + "cdn.jsdelivr.net" + "/npm/@supabase/supabase-js@2";
+  sbScript.onload = () => init();
+  document.head.appendChild(sbScript);
+</script>
+<style>
+  :root { --bg: #0b0b0f; --panel: #15151d; --red: #e11d48; --red-glow: rgba(225,29,72,0.35); --text: #f3f4f6; --muted: #9ca3af; }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { margin: 0; background: radial-gradient(circle at top, #1f0a12 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; }
+  header { background: rgba(15,15,22,0.92); border-bottom: 2px solid var(--red); padding: 16px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; }
+  h1 { margin: 0; font-size: 1.4rem; letter-spacing: 1px; text-transform: uppercase; color: #fff; text-shadow: 0 0 12px var(--red-glow); }
+  h1 span { color: var(--red); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  select, input, button { background: #1e1e2a; color: #fff; border: 1px solid #333344; padding: 9px 14px; border-radius: 8px; font-size: 0.95rem; }
+  select:focus, input:focus { outline: none; border-color: var(--red); }
+  button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+  button.primary { background: var(--red); border-color: var(--red); }
+  button.primary:hover { background: #be123c; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .container { max-width: 1200px; margin: 24px auto; padding: 0 20px; }
+  .stats-bar { background: var(--panel); border: 1px solid #2a2a38; border-radius: 12px; padding: 14px 20px; margin-bottom: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+  .tab { background: var(--panel); border: 1px solid #2d2d3d; padding: 10px 18px; border-radius: 8px; }
+  .tab.active { background: var(--red); border-color: var(--red); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+  .card { background: var(--panel); border: 1px solid #2c2c3a; border-radius: 14px; padding: 12px; text-align: center; position: relative; transition: transform 0.2s, box-shadow 0.2s; }
+  .card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px var(--red-glow); border-color: var(--red); }
+  .card img { width: 100%; border-radius: 10px; aspect-ratio: 2.5/3.5; object-fit: cover; background: #09090d; }
+  .badge { position: absolute; top: 18px; right: 18px; background: var(--red); color: #fff; font-weight: 800; padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; box-shadow: 0 2px 10px #000; }
+  .card-name { font-weight: 700; margin: 10px 0 4px; font-size: 1rem; }
+  .card-meta { color: var(--muted); font-size: 0.82rem; margin-bottom: 10px; }
+  .pagination { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 26px 0; }
+  .trade-box { background: var(--panel); border: 1px solid #2d2d3d; border-radius: 12px; padding: 16px; margin-bottom: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal { background: var(--panel); border: 2px solid var(--red); border-radius: 14px; max-width: 480px; width: 100%; padding: 22px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>KMoogle's Lair</span> Pokémon Binder</h1>
+  <div class="controls">
+    <select id="userSelect"></select>
+    <input type="text" id="searchInput" placeholder="Search Pokémon or Set...">
+    <div id="authArea"></div>
+  </div>
+</header>
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" id="tabBinder" onclick="switchTab('binder')">Visual Binder</button>
+    <button class="tab" id="tabTrades" onclick="switchTab('trades')">Trade Center <span id="tradeBadge"></span></button>
+  </div>
+  <div id="binderView">
+    <div class="stats-bar" id="statsBar">Loading binders...</div>
+    <div class="grid" id="cardGrid"></div>
+    <div class="pagination">
+      <button id="prevBtn" onclick="changePage(-1)">Prev Set</button>
+      <span id="pageLabel">Page 1</span>
+      <button id="nextBtn" onclick="changePage(1)">Next Set</button>
+    </div>
+  </div>
+  <div id="tradesView" style="display:none;"><div id="tradesList"></div></div>
+</div>
+<div class="modal-bg" id="tradeModal">
+  <div class="modal">
+    <h3 style="margin-top:0;">Propose Card Trade</h3>
+    <p id="tradeTargetText"></p>
+    <label style="display:block;margin-bottom:6px;color:var(--muted);">Select a card from your binder to offer:</label>
+    <select id="offerSelect" style="width:100%;margin-bottom:16px;"></select>
+    <div style="display:flex;justify-content:flex-end;gap:10px;">
+      <button onclick="closeTradeModal()">Cancel</button>
+      <button class="primary" onclick="submitTrade()">Send Trade Offer</button>
+    </div>
+  </div>
+</div>
+<script>
+const SUPABASE_URL = "https://" + "odlkikrkdnyvibloqcro" + ".supabase.co";
+const SUPABASE_KEY = "sb_publishable_PsneS8vH_sXuAUleTU_2lQ_A08ZRyjP";
+const FALLBACK_IMG = "https://" + "images.pokemontcg.io" + "/base1/4_hires.png";
+let db, allBinders = [], currentUser = null, selectedBinder = null, pages = [], currentPage = 0, pendingTargetCard = null;
+
+async function init() {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { data: { session } } = await db.auth.getSession();
+  currentUser = session?.user || null;
+  renderAuth();
+  const { data: binders } = await db.from('binders').select('*').order('twitch_username');
+  allBinders = binders || [];
+  const select = document.getElementById('userSelect');
+  select.innerHTML = allBinders.map(b => `<option value="${b.twitch_user_id}">${b.twitch_username} (${(b.cards||[]).reduce((s,c)=>s+c.Count,0)} cards)</option>`).join('');
+  const urlUser = new URLSearchParams(window.location.search).get('user');
+  const myTwitchId = currentUser?.user_metadata?.provider_id;
+  if (urlUser) {
+    const match = allBinders.find(b => b.twitch_username.toLowerCase() === urlUser.toLowerCase());
+    if (match) select.value = match.twitch_user_id;
+  } else if (myTwitchId && allBinders.some(b => b.twitch_user_id === myTwitchId)) {
+    select.value = myTwitchId;
+  }
+  select.addEventListener('change', () => loadSelectedBinder());
+  document.getElementById('searchInput').addEventListener('input', () => buildPages());
+  loadSelectedBinder();
+  loadTrades();
+}
+
+function renderAuth() {
+  const area = document.getElementById('authArea');
+  if (currentUser) {
+    const name = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name || 'Trainer';
+    area.innerHTML = `<span style="margin-right:8px;">${name}</span><button onclick="logout()">Logout</button>`;
+  } else {
+    area.innerHTML = `<button class="primary" onclick="loginTwitch()">Log in with Twitch</button>`;
+  }
+}
+
+async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
+async function logout() { await db.auth.signOut(); location.reload(); }
+function loadSelectedBinder() { selectedBinder = allBinders.find(b => b.twitch_user_id === document.getElementById('userSelect').value); currentPage = 0; buildPages(); }
+
+function buildPages() {
+  if (!selectedBinder) return;
+  const query = document.getElementById('searchInput').value.trim().toLowerCase();
+  const cards = (selectedBinder.cards || []).filter(c => !query || c.Name.toLowerCase().includes(query) || c.Set.toLowerCase().includes(query));
+  document.getElementById('statsBar').innerHTML = `<div><strong>${selectedBinder.twitch_username}'s Collection</strong> — ${cards.reduce((s, c) => s + c.Count, 0)} Total Cards (${cards.length} Unique)</div>`;
+  if (query) { pages = [{ title: `Search: "${query}"`, cards }]; }
+  else {
+    const grouped = {};
+    cards.forEach(c => { if (!grouped[c.Set]) grouped[c.Set] = { set: c.Set, date: c.ReleaseDate || '9999-12-31', cards: [] }; grouped[c.Set].cards.push(c); });
+    pages = Object.values(grouped).sort((a, b) => a.date.localeCompare(b.date) || a.set.localeCompare(b.set)).map(g => ({ title: g.set, cards: g.cards.sort((a, b) => a.Name.localeCompare(b.Name)) }));
+  }
+  if (currentPage >= pages.length) currentPage = 0;
+  renderPage();
+}
+
+function renderPage() {
+  const grid = document.getElementById('cardGrid');
+  if (!pages.length || !pages[currentPage].cards.length) { grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`; document.getElementById('pageLabel').textContent = 'Page 0 of 0'; return; }
+  const page = pages[currentPage], myId = currentUser?.user_metadata?.provider_id, canTrade = currentUser && myId && selectedBinder.twitch_user_id !== myId;
+  grid.innerHTML = page.cards.map(c => `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || FALLBACK_IMG}" alt="${c.Name}" loading="lazy"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`).join('');
+  document.getElementById('pageLabel').textContent = `Page ${currentPage + 1} / ${pages.length} — ${page.title}`;
+  document.getElementById('prevBtn').disabled = currentPage === 0;
+  document.getElementById('nextBtn').disabled = currentPage >= pages.length - 1;
+}
+function changePage(delta) { currentPage = Math.max(0, Math.min(pages.length - 1, currentPage + delta)); renderPage(); }
+
+function openTradeModal(targetCard) {
+  const myBinder = allBinders.find(b => b.twitch_user_id === currentUser?.user_metadata?.provider_id);
+  if (!myBinder || !myBinder.cards?.length) { alert("You don't have any cards to trade yet!"); return; }
+  pendingTargetCard = targetCard;
+  document.getElementById('tradeTargetText').innerHTML = `Requesting <strong>${targetCard.Name}</strong> [${targetCard.Set}] from <strong>${selectedBinder.twitch_username}</strong>`;
+  document.getElementById('offerSelect').innerHTML = myBinder.cards.map((c, i) => `<option value="${i}">${c.Name} [${c.Set}] (Owned: ${c.Count})</option>`).join('');
+  document.getElementById('tradeModal').style.display = 'flex';
+}
+
+function closeTradeModal() { document.getElementById('tradeModal').style.display = 'none'; }
+
+async function submitTrade() {
+  const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
+  const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards[document.getElementById('offerSelect').value];
+  const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
+  closeTradeModal();
+  if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
+}
+
+async function loadTrades() {
+  const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
+  const myId = currentUser?.user_metadata?.provider_id, incomingCount = (trades || []).filter(t => t.to_user_id === myId).length;
+  document.getElementById('tradeBadge').textContent = incomingCount ? `(${incomingCount})` : '';
+  const list = document.getElementById('tradesList');
+  if (!trades || !trades.length) { list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`; return; }
+  list.innerHTML = trades.map(t => `<div class="trade-box"><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}] ➔ wants <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] from <strong>${t.to_username}</strong></div><div>${t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : ''}${t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : ''}</div></div>`).join('');
+}
+
+async function respondTrade(tradeId, accept) {
+  if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
+  else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
+  location.reload();
+}
+
+function switchTab(tab) {
+  document.getElementById('binderView').style.display = tab === 'binder' ? 'block' : 'none';
+  document.getElementById('tradesView').style.display = tab === 'trades' ? 'block' : 'none';
+  document.getElementById('tabBinder').classList.toggle('active', tab === 'binder');
+  document.getElementById('tabTrades').classList.toggle('active', tab === 'trades');
+}
+</script>
+</body>
+</html>
