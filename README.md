@@ -1,0 +1,2 @@
+# kmoogle-pokemon-binder
+LOOK AT, TRADE AND BROWSE YOUR COLLECTION FROM CHAT !!!
