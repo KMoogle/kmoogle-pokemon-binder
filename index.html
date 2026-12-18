@@ -195,7 +195,30 @@ async function loadTrades() {
   document.getElementById('tradeBadge').textContent = incomingCount ? `(${incomingCount})` : '';
   const list = document.getElementById('tradesList');
   if (!trades || !trades.length) { list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`; return; }
-  list.innerHTML = trades.map(t => `<div class="trade-box"><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}] ➔ wants <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] from <strong>${t.to_username}</strong></div><div>${t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : ''}${t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : ''}</div></div>`).join('');
+  list.innerHTML = trades.map(t => `
+    <div class="trade-box">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="text-align:center;width:110px;">
+          <img src="${t.offered_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.offered_card.Name)}" data-set="${encodeURIComponent(t.offered_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;">
+          <div style="font-size:0.78rem;margin-top:4px;"><strong>${t.offered_card.Name}</strong><br><span style="color:var(--muted);">${t.offered_card.Set}</span></div>
+        </div>
+        <div style="font-size:1.3rem;font-weight:800;color:var(--red);">⇄</div>
+        <div style="text-align:center;width:110px;">
+          <img src="${t.requested_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.requested_card.Name)}" data-set="${encodeURIComponent(t.requested_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;">
+          <div style="font-size:0.78rem;margin-top:4px;"><strong>${t.requested_card.Name}</strong><br><span style="color:var(--muted);">${t.requested_card.Set}</span></div>
+        </div>
+        <div>
+          <strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}]<br>
+          <span style="color:var(--muted);">➔ wants</span> <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] <span style="color:var(--muted);">from</span> <strong>${t.to_username}</strong>
+        </div>
+      </div>
+      <div>
+        ${t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : ''}
+        ${t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+  list.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
 }
 
 async function respondTrade(tradeId, accept) {
