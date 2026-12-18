@@ -199,6 +199,12 @@ function getCardNum(c) {
   return isNaN(num) ? 999999 : num;
 }
 
+function normalizeDate(d) {
+  if (!d) return '9999-12-31';
+  const clean = String(d).replace(/\//g, '-').trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(clean) ? clean.slice(0, 10) : '9999-12-31';
+}
+
 function buildPages() {
   if (!selectedBinder) return;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -207,7 +213,12 @@ function buildPages() {
   if (query) { pages = [{ title: `Search: "${query}"`, cards }]; }
   else {
     const grouped = {};
-    cards.forEach(c => { if (!grouped[c.Set]) grouped[c.Set] = { set: c.Set, date: c.ReleaseDate || '9999-12-31', cards: [] }; grouped[c.Set].cards.push(c); });
+    cards.forEach(c => {
+      const norm = normalizeDate(c.ReleaseDate);
+      if (!grouped[c.Set]) grouped[c.Set] = { set: c.Set, date: norm, cards: [] };
+      else if (norm < grouped[c.Set].date) grouped[c.Set].date = norm;
+      grouped[c.Set].cards.push(c);
+    });
     pages = Object.values(grouped)
       .sort((a, b) => a.date.localeCompare(b.date) || a.set.localeCompare(b.set))
       .map(g => ({
@@ -219,44 +230,6 @@ function buildPages() {
   renderPage();
 }
 
-const setLogoCache = {};
-async function updateSetBackdrop(page) {
-  const bg = document.getElementById('setBackdrop');
-  if (!bg || !page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) {
-    if (bg) bg.style.backgroundImage = 'none';
-    return;
-  }
-  const setName = page.title;
-  if (setLogoCache[setName] !== undefined) {
-    bg.style.backgroundImage = setLogoCache[setName] ? `url("${setLogoCache[setName]}")` : 'none';
-    return;
-  }
-  // Extract set code from first card's ImageUrl (e.g., /base5/4_hires.png -> base5, or /en/base/base5/4/high.png -> base5)
-  const sampleUrl = page.cards[0].ImageUrl || '';
-  const mPtcg = sampleUrl.match(/pokemontcg\.io\/([^\/]+)\//i);
-  const mTcgdex = sampleUrl.match(/tcgdex\.net\/[^\/]+\/[^\/]+\/([^\/]+)\//i);
-  const setCode = (mPtcg && mPtcg[1]) || (mTcgdex && mTcgdex[1]) || '';
-
-  let logoUrl = '';
-  if (setCode) {
-    try {
-      const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/sets/${encodeURIComponent(setCode)}`);
-      const data = await res.json();
-      if (data && data.logo) logoUrl = data.logo + '.png';
-    } catch (e) {}
-  }
-  if (!logoUrl) {
-    try {
-      const q = encodeURIComponent(`name:"${setName.replace(/"/g, '')}"`);
-      const res = await fetch(`https://${"api.pokemontcg.io"}/v2/sets?q=${q}&pageSize=1`);
-      const json = await res.json();
-      logoUrl = json?.data?.[0]?.images?.logo || '';
-    } catch (e) {}
-  }
-  setLogoCache[setName] = logoUrl;
-  bg.style.backgroundImage = logoUrl ? `url("${logoUrl}")` : 'none';
-}
-  
 function renderPage() {
   const grid = document.getElementById('cardGrid');
   if (!pages.length || !pages[currentPage].cards.length) { grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`; document.getElementById('pageLabel').textContent = 'Page 0 of 0'; return; }
@@ -272,21 +245,41 @@ function renderPage() {
 async function fixCardImage(imgEl) {
   if (imgEl.dataset.tried) return;
   imgEl.dataset.tried = "1";
-  const name = decodeURIComponent(imgEl.dataset.name || ""), set = decodeURIComponent(imgEl.dataset.set || ""), cacheKey = `${name}|${set}`;
+  const name = decodeURIComponent(imgEl.dataset.name || "");
+  const set = decodeURIComponent(imgEl.dataset.set || "");
+  const cacheKey = `${name}|${set}`;
   if (imageCache[cacheKey]) { imgEl.src = imageCache[cacheKey]; return; }
+
   try {
     const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/cards?name=${encodeURIComponent(name)}`);
     const list = await res.json();
-    const withImg = Array.isArray(list) ? list.find(item => item.image) : null;
-    if (withImg) { const url = withImg.image + "/high.png"; imageCache[cacheKey] = url; imgEl.src = url; return; }
+    const candidates = Array.isArray(list) ? list.filter(item => item.image) : [];
+    for (const item of candidates.slice(0, 12)) {
+      const dRes = await fetch(`https://${"api.tcgdex.net"}/v2/en/cards/${encodeURIComponent(item.id)}`);
+      const detail = await dRes.json();
+      if (detail?.set?.name && detail.set.name.toLowerCase() === set.toLowerCase()) {
+        const url = item.image + "/high.png";
+        imageCache[cacheKey] = url;
+        imgEl.src = url;
+        return;
+      }
+    }
+    if (candidates.length > 0) {
+      const fallbackUrl = candidates[0].image + "/high.png";
+      imageCache[cacheKey] = fallbackUrl;
+      imgEl.src = fallbackUrl;
+      return;
+    }
   } catch (e) {}
+
   try {
-    const q = encodeURIComponent(`name:"${name.replace(/"/g, '')}"`);
+    const q = encodeURIComponent(`name:"${name.replace(/"/g, '')}" set.name:"${set.replace(/"/g, '')}"`);
     const res = await fetch(`https://${"api.pokemontcg.io"}/v2/cards?q=${q}&pageSize=1`);
     const json = await res.json();
-    const found = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.large;
+    const found = json?.data?.[0]?.images?.large;
     if (found) { imageCache[cacheKey] = found; imgEl.src = found; return; }
   } catch (e) {}
+
   imgEl.src = FALLBACK_IMG;
 }
 
