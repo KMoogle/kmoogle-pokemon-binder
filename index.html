@@ -47,7 +47,7 @@
   <h1><span>KMoogle's Lair</span> Pokémon Binder</h1>
   <div class="controls">
     <input id="userSearch" list="userList" placeholder="Select or type trainer..." autocomplete="off">
-<datalist id="userList"></datalist>
+    <datalist id="userList"></datalist>
     <input type="text" id="searchInput" placeholder="Search Pokémon or Set...">
     <div id="authArea"></div>
   </div>
@@ -82,7 +82,7 @@
 </div>
 <script>
 const SUPABASE_URL = "https://" + "odlkikrkdnyvibloqcro" + ".supabase.co";
-const SUPABASE_KEY = "sb_publishable_PsneS8vH_sXuAUleTU_2lQ_A08ZRyjP";
+const SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY_HERE";
 const FALLBACK_IMG = "https://" + "images.pokemontcg.io" + "/base1/4_hires.png";
 const imageCache = {};
 let db, allBinders = [], currentUser = null, selectedBinder = null, pages = [], currentPage = 0, pendingTargetCard = null;
@@ -94,9 +94,10 @@ async function init() {
   renderAuth();
   const { data: binders } = await db.from('binders').select('*').order('twitch_username');
   allBinders = binders || [];
-    const userInput = document.getElementById('userSearch');
+
+  const userInput = document.getElementById('userSearch');
   const userList = document.getElementById('userList');
-  userList.innerHTML = allBinders.map(b => `<option value="${b.twitch_username}">${(b.cards||[]).reduce((s,c)=>s+c.Count,0)} cards</option>`).join('');
+  userList.innerHTML = allBinders.map(b => `<option value="${b.twitch_username}">${(b.cards || []).reduce((s, c) => s + c.Count, 0)} cards</option>`).join('');
 
   let startBinder = allBinders.at(0) || null;
   const urlUser = new URLSearchParams(window.location.search).get('user');
@@ -112,12 +113,14 @@ async function init() {
     userInput.value = startBinder.twitch_username;
     selectedBinder = startBinder;
   }
-  userInput.addEventListener('input', () => loadSelectedBinder());
+
+  userInput.addEventListener('input', () => loadSelectedBinder(false));
   userInput.addEventListener('focus', () => { userInput.value = ''; });
   userInput.addEventListener('blur', () => { if (!userInput.value && selectedBinder) userInput.value = selectedBinder.twitch_username; });
   document.getElementById('searchInput').addEventListener('input', () => buildPages());
+
   loadSelectedBinder(true);
-  loadTrades(true);
+  loadTrades();
 }
 
 function renderAuth() {
@@ -132,18 +135,11 @@ function renderAuth() {
 
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
 async function logout() { await db.auth.signOut(); location.reload(); }
-function loadSelectedBinder(force = false) {
+
+function loadSelectedBinder(force) {
   const typed = document.getElementById('userSearch').value.trim().toLowerCase();
   const match = allBinders.find(b => b.twitch_username.toLowerCase() === typed);
   if (match && (force || !selectedBinder || selectedBinder.twitch_user_id !== match.twitch_user_id)) {
-    selectedBinder = match;
-    currentPage = 0;
-    buildPages();
-  }
-}
-  const typed = document.getElementById('userSearch').value.trim().toLowerCase();
-  const match = allBinders.find(b => b.twitch_username.toLowerCase() === typed);
-  if (match && (!selectedBinder || selectedBinder.twitch_user_id !== match.twitch_user_id)) {
     selectedBinder = match;
     currentPage = 0;
     buildPages();
@@ -164,6 +160,7 @@ function buildPages() {
   if (currentPage >= pages.length) currentPage = 0;
   renderPage();
 }
+
 function renderPage() {
   const grid = document.getElementById('cardGrid');
   if (!pages.length || !pages[currentPage].cards.length) {
@@ -173,79 +170,67 @@ function renderPage() {
   }
   const page = pages[currentPage], myId = currentUser?.user_metadata?.provider_id, canTrade = currentUser && myId && selectedBinder.twitch_user_id !== myId;
   grid.innerHTML = page.cards.map(c => {
-    const safeName = encodeURIComponent(c.Name), safeSet = encodeURIComponent(c.Set);
-    return `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${safeName}" data-set="${safeSet}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`;
-  }).join('');
-  grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
-  document.getElementById('pageLabel').textContent = `Page ${currentPage + 1} / ${pages.length} — ${page.title}`;
-  document.getElementById('prevBtn').disabled = currentPage === 0;
-  document.getElementById('nextBtn').disabled = currentPage >= pages.length - 1;
+const safeName = encodeURIComponent(c.Name), safeSet = encodeURIComponent(c.Set);
+return <div class="card">${c.Count > 1 ? *${c.Count}: ''}<img src="${c.ImageUrl || ''}" data-name="${safeName}" data-set="${safeSet}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ?<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "'")})'>Trade For This : ''}</div>;
+}).join('');
+grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
+document.getElementById('pageLabel').textContent = Page ${currentPage + 1} / ${pages.length} — ${page.title};
+document.getElementById('prevBtn').disabled = currentPage === 0;
+document.getElementById('nextBtn').disabled = currentPage >= pages.length - 1;
 }
-
 async function fixCardImage(imgEl) {
-  if (imgEl.dataset.tried) return;
-  imgEl.dataset.tried = "1";
-  const name = decodeURIComponent(imgEl.dataset.name || ""), set = decodeURIComponent(imgEl.dataset.set || ""), cacheKey = `${name}|${set}`;
-  if (imageCache[cacheKey]) { imgEl.src = imageCache[cacheKey]; return; }
-  try {
-    const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/cards?name=${encodeURIComponent(name)}`);
-    const list = await res.json();
-    const withImg = Array.isArray(list) ? list.find(item => item.image) : null;
-    if (withImg) { const url = withImg.image + "/high.png"; imageCache[cacheKey] = url; imgEl.src = url; return; }
-  } catch (e) {}
-  try {
-    const q = encodeURIComponent(`name:"${name.replace(/"/g, '')}"`);
-    const res = await fetch(`https://${"api.pokemontcg.io"}/v2/cards?q=${q}&pageSize=1`);
-    const json = await res.json();
-    const found = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.large;
-    if (found) { imageCache[cacheKey] = found; imgEl.src = found; return; }
-  } catch (e) {}
-  imgEl.src = FALLBACK_IMG;
+if (imgEl.dataset.tried) return;
+imgEl.dataset.tried = "1";
+const name = decodeURIComponent(imgEl.dataset.name || ""), set = decodeURIComponent(imgEl.dataset.set || ""), cacheKey = ${name}|${set};
+if (imageCache[cacheKey]) { imgEl.src = imageCache[cacheKey]; return; }
+try {
+const res = await fetch(https://${"api.tcgdex.net"}/v2/en/cards?name=${encodeURIComponent(name)});
+const list = await res.json();
+const withImg = Array.isArray(list) ? list.find(item => item.image) : null;
+if (withImg) { const url = withImg.image + "/high.png"; imageCache[cacheKey] = url; imgEl.src = url; return; }
+} catch (e) {}
+try {
+const q = encodeURIComponent(name:"${name.replace(/"/g, '')}");
+const res = await fetch(https://${"api.pokemontcg.io"}/v2/cards?q=${q}&pageSize=1);
+const json = await res.json();
+const found = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.large;
+if (found) { imageCache[cacheKey] = found; imgEl.src = found; return; }
+} catch (e) {}
+imgEl.src = FALLBACK_IMG;
 }
-
 function changePage(delta) { currentPage = Math.max(0, Math.min(pages.length - 1, currentPage + delta)); renderPage(); }
-
 function openTradeModal(targetCard) {
-  const myBinder = allBinders.find(b => b.twitch_user_id === currentUser?.user_metadata?.provider_id);
-  if (!myBinder || !myBinder.cards?.length) { alert("You don't have any cards to trade yet!"); return; }
-  pendingTargetCard = targetCard;
-  document.getElementById('tradeTargetText').innerHTML = `Requesting <strong>${targetCard.Name}</strong> [${targetCard.Set}] from <strong>${selectedBinder.twitch_username}</strong>`;
-  document.getElementById('offerSelect').innerHTML = myBinder.cards.map((c, i) => `<option value="${i}">${c.Name} [${c.Set}] (Owned: ${c.Count})</option>`).join('');
-  document.getElementById('tradeModal').style.display = 'flex';
+const myBinder = allBinders.find(b => b.twitch_user_id === currentUser?.user_metadata?.provider_id);
+if (!myBinder || !myBinder.cards?.length) { alert("You don't have any cards to trade yet!"); return; }
+pendingTargetCard = targetCard;
+document.getElementById('tradeTargetText').innerHTML = Requesting <strong>${targetCard.Name}</strong> [${targetCard.Set}] from <strong>${selectedBinder.twitch_username}</strong>;
+document.getElementById('offerSelect').innerHTML = myBinder.cards.map((c, i) => <option value="${i}">${c.Name} [${c.Set}] (Owned: ${c.Count})</option>).join('');
+document.getElementById('tradeModal').style.display = 'flex';
 }
-
 function closeTradeModal() { document.getElementById('tradeModal').style.display = 'none'; }
-
 async function submitTrade() {
-  const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
-  const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards.at(Number(document.getElementById('offerSelect').value));
-  const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
-  closeTradeModal();
-  if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
+const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
+const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards.at(Number(document.getElementById('offerSelect').value));
+const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
+closeTradeModal();
+if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
 }
-
 async function loadTrades() {
-  const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
-  const myId = currentUser?.user_metadata?.provider_id, incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
-  document.getElementById('tradeBadge').textContent = incomingCount ? `(${incomingCount})` : '';
-  const list = document.getElementById('tradesList');
-  if (!trades || !trades.length) { list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`; return; }
-  list.innerHTML = trades.map(t => `<div class="trade-box"><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}] ➔ wants <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] from <strong>${t.to_username}</strong></div><div>${t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : ''}${t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : ''}</div></div>`).join('');
+const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
+const myId = currentUser?.user_metadata?.provider_id, incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
+document.getElementById('tradeBadge').textContent = incomingCount ? (${incomingCount}) : '';
+const list = document.getElementById('tradesList');
+if (!trades || !trades.length) { list.innerHTML = <p style="color:var(--muted);">No active trade offers right now.</p>; return; }
+list.innerHTML = trades.map(t => <div class="trade-box"><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}] ➔ wants <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] from <strong>${t.to_username}</strong></div><div>${t.to_user_id === myId ? Accept Decline: ''}${t.from_user_id === myId ?Cancel Offer : ''}</div></div>).join('');
 }
-
 async function respondTrade(tradeId, accept) {
-  if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
-  else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
-  location.reload();
+if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
+else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
+location.reload();
 }
-
 function switchTab(tab) {
-  document.getElementById('binderView').style.display = tab === 'binder' ? 'block' : 'none';
-  document.getElementById('tradesView').style.display = tab === 'trades' ? 'block' : 'none';
-  document.getElementById('tabBinder').classList.toggle('active', tab === 'binder');
-  document.getElementById('tabTrades').classList.toggle('active', tab === 'trades');
+document.getElementById('binderView').style.display = tab === 'binder' ? 'block' : 'none';
+document.getElementById('tradesView').style.display = tab === 'trades' ? 'block' : 'none';
+document.getElementById('tabBinder').classList.toggle('active', tab === 'binder');
+document.getElementById('tabTrades').classList.toggle('active', tab === 'trades');
 }
-</script>
-</body>
-</html>
-
