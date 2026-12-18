@@ -16,7 +16,7 @@
   body { margin: 0; background: radial-gradient(circle at top, #1f0a12 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; }
   #setAmbient { position: fixed; inset: 0; pointer-events: none; z-index: 0; transition: background 0.7s ease; }
   #setCornerStamp { position: fixed; right: 24px; bottom: 20px; width: min(270px, 36vw); height: 125px; pointer-events: none; z-index: 2; background-position: right bottom; background-repeat: no-repeat; background-size: contain; opacity: 0.48; filter: drop-shadow(0 0 18px rgba(225,29,72,0.85)) drop-shadow(0 0 36px rgba(255,255,255,0.35)); transition: background-image 0.4s ease, filter 0.6s ease; }
-  .side-art { position: fixed; top: 116px; bottom: 0; width: 220px; pointer-events: none; z-index: 1; opacity: 0.65; background: radial-gradient(circle at 50% 50%, #e11d48 0 7px, #0b0b0f 8px 12px, rgba(225,29,72,0.6) 13px 16px, transparent 17px), linear-gradient(to bottom, transparent 48%, rgba(225,29,72,0.45) 49% 51%, transparent 52%), radial-gradient(circle at 50% 50%, transparent 44px, rgba(225,29,72,0.45) 45px 48px, transparent 49px); background-size: 130px 130px; }
+  .side-art { position: fixed; top: 116px; bottom: 0; width: 220px; pointer-events: none; z-index: 2; opacity: 0.45; background: radial-gradient(circle at 50% 50%, #e11d48 0 7px, #0b0b0f 8px 12px, rgba(225,29,72,0.6) 13px 16px, transparent 17px), linear-gradient(to bottom, transparent 48%, rgba(225,29,72,0.45) 49% 51%, transparent 52%), radial-gradient(circle at 50% 50%, transparent 44px, rgba(225,29,72,0.45) 45px 48px, transparent 49px); background-size: 130px 130px; }
   #sideLeft { left: 0; -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(to right, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); }
   #sideRight { right: 0; -webkit-mask-image: linear-gradient(to left, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(to left, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); }
   @media (max-width: 900px) { .side-art { display: none; } }
@@ -186,7 +186,6 @@ async function init() {
     if (filtered.length > 0) { select.value = filtered.at(0).twitch_user_id; loadSelectedBinder(); }
   });
   document.getElementById('searchInput').addEventListener('input', () => buildPages());
-  startSideArtRotation(SCENIC_BANNERS);
   loadSelectedBinder();
   loadTrades();
 }
@@ -257,15 +256,6 @@ function applySetMoodColor(logoUrl) {
     } catch (e) { ambient.style.background = 'none'; }
   };
   img.src = logoUrl;
-}
-
-function startSideArtRotation(artPool) {
-  if (sideRotateTimer) clearInterval(sideRotateTimer);
-  const leftEl = document.getElementById('sideLeft'), rightEl = document.getElementById('sideRight');
-  if (!artPool || !artPool.length) { leftEl.style.backgroundImage = 'none'; rightEl.style.backgroundImage = 'none'; return; }
-  const updateSides = () => { leftEl.style.backgroundImage = `url("${artPool[sideSlideIdx % artPool.length]}")`; rightEl.style.backgroundImage = `url("${artPool[(sideSlideIdx + 1) % artPool.length]}")`; sideSlideIdx++; };
-  updateSides();
-  if (artPool.length > 1) sideRotateTimer = setInterval(updateSides, 8000);
 }
 
 async function updateSetBackdrop(page) {
