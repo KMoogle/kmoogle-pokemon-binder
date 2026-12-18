@@ -82,10 +82,11 @@
 </div>
 <script>
 const SUPABASE_URL = "https://" + "odlkikrkdnyvibloqcro" + ".supabase.co";
-const SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY_HERE";
+const SUPABASE_KEY = "sb_publishable_PsneS8vH_sXuAUleTU_2lQ_A08ZRyjP";
 const FALLBACK_IMG = "https://" + "images.pokemontcg.io" + "/base1/4_hires.png";
 const imageCache = {};
 let db, allBinders = [], currentUser = null, selectedBinder = null, pages = [], currentPage = 0, pendingTargetCard = null;
+
 async function init() {
   db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const { data: { session } } = await db.auth.getSession();
@@ -94,24 +95,18 @@ async function init() {
   const { data: binders } = await db.from('binders').select('*').order('twitch_username');
   allBinders = binders || [];
   const select = document.getElementById('userSelect');
-  const renderDropdown = (list) => {
-    select.innerHTML = list.map(b => `<option value="${b.twitch_user_id}">${b.twitch_username} (${(b.cards || []).reduce((s, c) => s + c.Count, 0)} cards)</option>`).join('');
-  };
+  const renderDropdown = (list) => { select.innerHTML = list.map(b => `<option value="${b.twitch_user_id}">${b.twitch_username} (${(b.cards || []).reduce((s, c) => s + c.Count, 0)} cards)</option>`).join(''); };
   renderDropdown(allBinders);
   const urlUser = new URLSearchParams(window.location.search).get('user');
   const myTwitchId = currentUser?.user_metadata?.provider_id;
-  if (urlUser) {
-    const match = allBinders.find(b => b.twitch_username.toLowerCase() === urlUser.toLowerCase());
-    if (match) select.value = match.twitch_user_id;
-  } else if (myTwitchId && allBinders.some(b => b.twitch_user_id === myTwitchId)) {
-    select.value = myTwitchId;
-  }
+  if (urlUser) { const m = allBinders.find(b => b.twitch_username.toLowerCase() === urlUser.toLowerCase()); if (m) select.value = m.twitch_user_id; }
+  else if (myTwitchId && allBinders.some(b => b.twitch_user_id === myTwitchId)) { select.value = myTwitchId; }
   select.addEventListener('change', () => loadSelectedBinder());
   document.getElementById('trainerFilter').addEventListener('input', function () {
     const q = this.value.trim().toLowerCase();
     const filtered = allBinders.filter(b => b.twitch_username.toLowerCase().includes(q));
     renderDropdown(filtered);
-    if (filtered.length > 0) { select.value = filtered[0].twitch_user_id; loadSelectedBinder(); }
+    if (filtered.length > 0) { select.value = filtered.at(0).twitch_user_id; loadSelectedBinder(); }
   });
   document.getElementById('searchInput').addEventListener('input', () => buildPages());
   loadSelectedBinder();
@@ -120,12 +115,8 @@ async function init() {
 
 function renderAuth() {
   const area = document.getElementById('authArea');
-  if (currentUser) {
-    const name = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name || 'Trainer';
-    area.innerHTML = `<span style="margin-right:8px;">${name}</span><button onclick="logout()">Logout</button>`;
-  } else {
-    area.innerHTML = `<button class="primary" onclick="loginTwitch()">Log in with Twitch</button>`;
-  }
+  if (currentUser) { const name = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name || 'Trainer'; area.innerHTML = `<span style="margin-right:8px;">${name}</span><button onclick="logout()">Logout</button>`; }
+  else { area.innerHTML = `<button class="primary" onclick="loginTwitch()">Log in with Twitch</button>`; }
 }
 
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
@@ -151,10 +142,7 @@ function renderPage() {
   const grid = document.getElementById('cardGrid');
   if (!pages.length || !pages[currentPage].cards.length) { grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`; document.getElementById('pageLabel').textContent = 'Page 0 of 0'; return; }
   const page = pages[currentPage], myId = currentUser?.user_metadata?.provider_id, canTrade = currentUser && myId && selectedBinder.twitch_user_id !== myId;
-  grid.innerHTML = page.cards.map(c => {
-    const safeName = encodeURIComponent(c.Name), safeSet = encodeURIComponent(c.Set);
-    return `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${safeName}" data-set="${safeSet}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`;
-  }).join('');
+  grid.innerHTML = page.cards.map(c => `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`).join('');
   grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
   document.getElementById('pageLabel').textContent = `Page ${currentPage + 1} / ${pages.length} — ${page.title}`;
   document.getElementById('prevBtn').disabled = currentPage === 0;
@@ -176,7 +164,7 @@ async function fixCardImage(imgEl) {
     const q = encodeURIComponent(`name:"${name.replace(/"/g, '')}"`);
     const res = await fetch(`https://${"api.pokemontcg.io"}/v2/cards?q=${q}&pageSize=1`);
     const json = await res.json();
-    const found = json && json.data && json.data[0] && json.data[0].images && json.data[0].images.large;
+    const found = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.large;
     if (found) { imageCache[cacheKey] = found; imgEl.src = found; return; }
   } catch (e) {}
   imgEl.src = FALLBACK_IMG;
@@ -195,7 +183,7 @@ function closeTradeModal() { document.getElementById('tradeModal').style.display
 
 async function submitTrade() {
   const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
-  const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards[Number(document.getElementById('offerSelect').value)];
+  const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards.at(Number(document.getElementById('offerSelect').value));
   const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
   closeTradeModal();
   if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
