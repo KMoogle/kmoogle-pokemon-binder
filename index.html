@@ -290,7 +290,12 @@ function renderPage() {
     return `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${safeName}" data-set="${safeSet}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${tradeBtn}</div>`;
   }).join('');
 
-  grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
+  const pocketSets = ['genetic apex', 'mythical island', 'space-time smackdown', 'triumphant light', 'shining revelry', 'celestial guardians', 'extradimensional crisis', 'eevee grove', 'wisdom of sea and sky', 'secluded springs'];
+grid.querySelectorAll('img').forEach(img => {
+  const setLower = decodeURIComponent(img.dataset.set || '').toLowerCase();
+  if (!img.getAttribute('src') || (pocketSets.includes(setLower) && img.src.includes('pokemontcg.io'))) fixCardImage(img);
+});
+
   document.getElementById('pageLabel').textContent = `Page ${currentPage + 1} / ${pages.length} — ${page.title}`;
   document.getElementById('prevBtn').disabled = currentPage === 0;
   document.getElementById('nextBtn').disabled = currentPage >= pages.length - 1;
