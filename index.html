@@ -46,7 +46,8 @@
 <header>
   <h1><span>KMoogle's Lair</span> Pokémon Binder</h1>
   <div class="controls">
-    <select id="userSelect"></select>
+    <input id="userSearch" list="userList" placeholder="Select or type trainer..." autocomplete="off">
+<datalist id="userList"></datalist>
     <input type="text" id="searchInput" placeholder="Search Pokémon or Set...">
     <div id="authArea"></div>
   </div>
@@ -93,17 +94,26 @@ async function init() {
   renderAuth();
   const { data: binders } = await db.from('binders').select('*').order('twitch_username');
   allBinders = binders || [];
-  const select = document.getElementById('userSelect');
-  select.innerHTML = allBinders.map(b => `<option value="${b.twitch_user_id}">${b.twitch_username} (${(b.cards||[]).reduce((s,c)=>s+c.Count,0)} cards)</option>`).join('');
+    const userInput = document.getElementById('userSearch');
+  const userList = document.getElementById('userList');
+  userList.innerHTML = allBinders.map(b => `<option value="${b.twitch_username}">${(b.cards||[]).reduce((s,c)=>s+c.Count,0)} cards</option>`).join('');
+
+  let startBinder = allBinders.at(0) || null;
   const urlUser = new URLSearchParams(window.location.search).get('user');
   const myTwitchId = currentUser?.user_metadata?.provider_id;
   if (urlUser) {
     const match = allBinders.find(b => b.twitch_username.toLowerCase() === urlUser.toLowerCase());
-    if (match) select.value = match.twitch_user_id;
-  } else if (myTwitchId && allBinders.some(b => b.twitch_user_id === myTwitchId)) {
-    select.value = myTwitchId;
+    if (match) startBinder = match;
+  } else if (myTwitchId) {
+    const mine = allBinders.find(b => b.twitch_user_id === myTwitchId);
+    if (mine) startBinder = mine;
   }
-  select.addEventListener('change', () => loadSelectedBinder());
+  if (startBinder) {
+    userInput.value = startBinder.twitch_username;
+    selectedBinder = startBinder;
+  }
+  userInput.addEventListener('input', () => loadSelectedBinder());
+  userInput.addEventListener('focus', () => { userInput.select(); });
   document.getElementById('searchInput').addEventListener('input', () => buildPages());
   loadSelectedBinder();
   loadTrades();
@@ -121,7 +131,15 @@ function renderAuth() {
 
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
 async function logout() { await db.auth.signOut(); location.reload(); }
-function loadSelectedBinder() { selectedBinder = allBinders.find(b => b.twitch_user_id === document.getElementById('userSelect').value); currentPage = 0; buildPages(); }
+function loadSelectedBinder() {
+  const typed = document.getElementById('userSearch').value.trim().toLowerCase();
+  const match = allBinders.find(b => b.twitch_username.toLowerCase() === typed);
+  if (match && (!selectedBinder || selectedBinder.twitch_user_id !== match.twitch_user_id)) {
+    selectedBinder = match;
+    currentPage = 0;
+    buildPages();
+  }
+}
 
 function buildPages() {
   if (!selectedBinder) return;
