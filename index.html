@@ -14,7 +14,9 @@
   :root { --bg: #0b0b0f; --panel: #15151d; --red: #e11d48; --red-glow: rgba(225,29,72,0.35); --text: #f3f4f6; --muted: #9ca3af; }
   * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
   body { margin: 0; background: radial-gradient(circle at top, #1f0a12 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; }
-  header { background: rgba(15,15,22,0.95); border-bottom: 2px solid var(--red); padding: 14px 20px; position: sticky; top: 0; z-index: 30; }
+  #setBackdrop { position: fixed; inset: 0; pointer-events: none; z-index: 0; background-position: center 42%; background-repeat: no-repeat; background-size: min(68vw, 680px); opacity: 0.13; filter: drop-shadow(0 0 28px rgba(225,29,72,0.45)); transition: background-image 0.4s ease, opacity 0.4s ease; }
+  .container { position: relative; z-index: 1; border-left: 2px solid rgba(225,29,72,0.35); border-right: 2px solid rgba(225,29,72,0.35); box-shadow: inset 18px 0 32px -24px rgba(225,29,72,0.45), inset -18px 0 32px -24px rgba(225,29,72,0.45); border-radius: 16px; }
+   header { background: rgba(15,15,22,0.95); border-bottom: 2px solid var(--red); padding: 14px 20px; position: sticky; top: 0; z-index: 30; }
   .header-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
   .header-left { display: flex; align-items: center; justify-content: flex-start; }
   .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -54,6 +56,7 @@
 </style>
 </head>
 <body>
+<div id="setBackdrop"></div>
 <div class="drawer-bg" id="drawerBg" onclick="toggleMenu(false)"></div>
 <div class="drawer" id="sideDrawer" style="display:none;">
   <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -144,6 +147,7 @@ function toggleMenu(open) {
 function openSection(name) {
   toggleMenu(false);
   document.querySelectorAll('.section-view').forEach(el => el.style.display = 'none');
+  if (name !== 'binder') document.getElementById('setBackdrop').style.backgroundImage = 'none';
   document.getElementById(name + 'View').style.display = 'block';
   document.getElementById('tabBinder').classList.toggle('active', name === 'binder');
   document.getElementById('tabTrades').classList.toggle('active', name === 'trades');
@@ -214,10 +218,49 @@ function buildPages() {
   renderPage();
 }
 
+const setLogoCache = {};
+async function updateSetBackdrop(page) {
+  const bg = document.getElementById('setBackdrop');
+  if (!bg || !page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) {
+    if (bg) bg.style.backgroundImage = 'none';
+    return;
+  }
+  const setName = page.title;
+  if (setLogoCache[setName] !== undefined) {
+    bg.style.backgroundImage = setLogoCache[setName] ? `url("${setLogoCache[setName]}")` : 'none';
+    return;
+  }
+  // Extract set code from first card's ImageUrl (e.g., /base5/4_hires.png -> base5, or /en/base/base5/4/high.png -> base5)
+  const sampleUrl = page.cards[0].ImageUrl || '';
+  const mPtcg = sampleUrl.match(/pokemontcg\.io\/([^\/]+)\//i);
+  const mTcgdex = sampleUrl.match(/tcgdex\.net\/[^\/]+\/[^\/]+\/([^\/]+)\//i);
+  const setCode = (mPtcg && mPtcg[1]) || (mTcgdex && mTcgdex[1]) || '';
+
+  let logoUrl = '';
+  if (setCode) {
+    try {
+      const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/sets/${encodeURIComponent(setCode)}`);
+      const data = await res.json();
+      if (data && data.logo) logoUrl = data.logo + '.png';
+    } catch (e) {}
+  }
+  if (!logoUrl) {
+    try {
+      const q = encodeURIComponent(`name:"${setName.replace(/"/g, '')}"`);
+      const res = await fetch(`https://${"api.pokemontcg.io"}/v2/sets?q=${q}&pageSize=1`);
+      const json = await res.json();
+      logoUrl = json?.data?.[0]?.images?.logo || '';
+    } catch (e) {}
+  }
+  setLogoCache[setName] = logoUrl;
+  bg.style.backgroundImage = logoUrl ? `url("${logoUrl}")` : 'none';
+}
+  
 function renderPage() {
   const grid = document.getElementById('cardGrid');
   if (!pages.length || !pages[currentPage].cards.length) { grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`; document.getElementById('pageLabel').textContent = 'Page 0 of 0'; return; }
   const page = pages[currentPage], myId = currentUser?.user_metadata?.provider_id, canTrade = currentUser && myId && selectedBinder.twitch_user_id !== myId;
+  updateSetBackdrop(page);
   grid.innerHTML = page.cards.map(c => `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`).join('');
   grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
   document.getElementById('pageLabel').textContent = `Page ${currentPage + 1} / ${pages.length} — ${page.title}`;
