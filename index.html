@@ -284,7 +284,14 @@ async function loadTrades() {
 }
 
 async function respondTrade(tradeId, accept) {
-if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
-else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
-location.reload();
+  if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
+  else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
+  location.reload();
 }
+
+function switchTab(tab) {
+  openSection(tab);
+}
+</script>
+</body>
+</html>
