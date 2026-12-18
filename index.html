@@ -113,10 +113,11 @@ async function init() {
     selectedBinder = startBinder;
   }
   userInput.addEventListener('input', () => loadSelectedBinder());
-  userInput.addEventListener('focus', () => { userInput.select(); });
+  userInput.addEventListener('focus', () => { userInput.value = ''; });
+  userInput.addEventListener('blur', () => { if (!userInput.value && selectedBinder) userInput.value = selectedBinder.twitch_username; });
   document.getElementById('searchInput').addEventListener('input', () => buildPages());
-  loadSelectedBinder();
-  loadTrades();
+  loadSelectedBinder(true);
+  loadTrades(true);
 }
 
 function renderAuth() {
@@ -131,7 +132,15 @@ function renderAuth() {
 
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
 async function logout() { await db.auth.signOut(); location.reload(); }
-function loadSelectedBinder() {
+function loadSelectedBinder(force = false) {
+  const typed = document.getElementById('userSearch').value.trim().toLowerCase();
+  const match = allBinders.find(b => b.twitch_username.toLowerCase() === typed);
+  if (match && (force || !selectedBinder || selectedBinder.twitch_user_id !== match.twitch_user_id)) {
+    selectedBinder = match;
+    currentPage = 0;
+    buildPages();
+  }
+}
   const typed = document.getElementById('userSearch').value.trim().toLowerCase();
   const match = allBinders.find(b => b.twitch_username.toLowerCase() === typed);
   if (match && (!selectedBinder || selectedBinder.twitch_user_id !== match.twitch_user_id)) {
