@@ -279,15 +279,57 @@ function applySetMoodColor(logoUrl) {
       if (count > 0) {
         r = Math.round(r / count); g = Math.round(g / count); b = Math.round(b / count);
         ambient.style.background = `radial-gradient(circle at 50% 35%, rgba(${r},${g},${b},0.28) 0%, rgba(${r},${g},${b},0.08) 50%, transparent 80%)`;
-        if (box) {
-          box.style.background = `radial-gradient(circle at 50% 25%, rgba(${r},${g},${b},0.16) 0%, rgba(15,15,22,0.55) 75%)`;
-          box.style.boxShadow = `inset 0 0 42px rgba(${r},${g},${b},0.22)`;
-        }
+        if (box) { box.style.background = `radial-gradient(circle at 50% 25%, rgba(${r},${g},${b},0.16) 0%, rgba(15,15,22,0.55) 75%)`; box.style.boxShadow = `inset 0 0 42px rgba(${r},${g},${b},0.22)`; }
         if (stamp) stamp.style.filter = `drop-shadow(0 0 16px rgba(${r},${g},${b},0.95)) drop-shadow(0 0 34px rgba(255,255,255,0.4))`;
       }
     } catch (e) { ambient.style.background = 'none'; }
   };
   img.src = logoUrl;
+}
+function startSideArtRotation(artPool) {
+  if (sideRotateTimer) clearInterval(sideRotateTimer);
+  const leftEl = document.getElementById('sideLeft'), rightEl = document.getElementById('sideRight');
+  if (!artPool || !artPool.length) { leftEl.style.backgroundImage = 'none'; rightEl.style.backgroundImage = 'none'; return; }
+  const updateSides = () => {
+    leftEl.style.backgroundImage = `url("${artPool[sideSlideIdx % artPool.length]}")`;
+    rightEl.style.backgroundImage = `url("${artPool[(sideSlideIdx + 1) % artPool.length]}")`;
+    sideSlideIdx++;
+  };
+  updateSides();
+  if (artPool.length > 1) sideRotateTimer = setInterval(updateSides, 8000);
+}
+
+async function updateSetBackdrop(page) {
+  const stamp = document.getElementById('setCornerStamp');
+  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) {
+    stamp.style.backgroundImage = 'none'; applySetMoodColor(''); startSideArtRotation([]); return;
+  }
+  startSideArtRotation(SCENIC_BANNERS);
+  const cacheKey = page.title.toLowerCase().trim();
+  if (setMetaCache[cacheKey] !== undefined) {
+    stamp.style.backgroundImage = setMetaCache[cacheKey] ? `url("${setMetaCache[cacheKey]}")` : 'none';
+    applySetMoodColor(setMetaCache[cacheKey]); return;
+  }
+  let logoUrl = SET_LOGO_OVERRIDES[cacheKey] || '';
+  if (!logoUrl) {
+    try {
+      const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/sets?name=${encodeURIComponent(page.title)}`);
+      const list = await res.json();
+      const match = Array.isArray(list) ? (list.find(s => s.name.toLowerCase() === cacheKey && s.logo) || list.find(s => s.logo)) : null;
+      if (match && match.logo) logoUrl = match.logo + '.png';
+    } catch (e) {}
+  }
+  if (!logoUrl) {
+    try {
+      const q = encodeURIComponent(`name:"${page.title.replace(/"/g, '')}"`);
+      const res = await fetch(`https://${"api.pokemontcg.io"}/v2/sets?q=${q}&pageSize=1`);
+      const json = await res.json();
+      logoUrl = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.logo || '';
+    } catch (e) {}
+  }
+  setMetaCache[cacheKey] = logoUrl;
+  stamp.style.backgroundImage = logoUrl ? `url("${logoUrl}")` : 'none';
+  applySetMoodColor(logoUrl);
 }
 
 function startSideArtRotation(artPool) {
