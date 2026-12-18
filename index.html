@@ -124,7 +124,7 @@
 </div>
 <script>
 const SUPABASE_URL = "https://" + "odlkikrkdnyvibloqcro" + ".supabase.co";
-const SUPABASE_KEY = "sb_publishable_PsneS8vH_sXuAUleTU_2lQ_A08ZRyjP";
+const SUPABASE_KEY = "PASTE_YOUR_PUBLISHABLE_KEY_HERE";
 const FALLBACK_IMG = "https://" + "images.pokemontcg.io" + "/base1/4_hires.png";
 const imageCache = {};
 let db, allBinders = [], currentUser = null, selectedBinder = null, pages = [], currentPage = 0, pendingTargetCard = null;
@@ -180,7 +180,6 @@ function renderAuth() {
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
 async function logout() { await db.auth.signOut(); location.reload(); }
 function loadSelectedBinder() { selectedBinder = allBinders.find(b => b.twitch_user_id === document.getElementById('userSelect').value); currentPage = 0; buildPages(); }
-
 function buildPages() {
   if (!selectedBinder) return;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -237,18 +236,12 @@ function renderLeaderboard() {
     const rares = cards.filter(c => c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)).reduce((s, c) => s + c.Count, 0);
     return { id: b.twitch_user_id, name: b.twitch_username, total, unique: cards.length, rares };
   }).sort((a, b) => b.total - a.total);
-  document.getElementById('leaderboardList').innerHTML = ranked.map((r, i) => `
-    <div class="panel-box">
-      <div><strong>#${i + 1} ${r.name}</strong> — ${r.total} Total Cards (${r.unique} Unique • ${r.rares} Rare+)</div>
-      <button class="primary" onclick="document.getElementById('userSelect').value='${r.id}';loadSelectedBinder();openSection('binder');">View Binder</button>
-    </div>`).join('');
+  document.getElementById('leaderboardList').innerHTML = ranked.map((r, i) => `<div class="panel-box"><div><strong>#${i + 1} ${r.name}</strong> — ${r.total} Total Cards (${r.unique} Unique • ${r.rares} Rare+)</div><button class="primary" onclick="document.getElementById('userSelect').value='${r.id}';loadSelectedBinder();openSection('binder');">View Binder</button></div>`).join('');
 }
 
 function renderRares() {
   const hits = [];
-  allBinders.forEach(b => (b.cards || []).forEach(c => {
-    if (c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)) hits.push({ owner: b.twitch_username, ...c });
-  }));
+  allBinders.forEach(b => (b.cards || []).forEach(c => { if (c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)) hits.push({ owner: b.twitch_username, ...c }); }));
   const grid = document.getElementById('raresGrid');
   if (!hits.length) { grid.innerHTML = `<p style="color:var(--muted);">No rare hits found yet.</p>`; return; }
   grid.innerHTML = hits.slice(0, 60).map(c => `<div class="card"><div class="badge">${c.owner}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
@@ -267,26 +260,29 @@ function openTradeModal(targetCard) {
   if (!myBinder || !myBinder.cards?.length) { alert("You don't have any cards to trade yet!"); return; }
   pendingTargetCard = targetCard;
   document.getElementById('tradeTargetText').innerHTML = `Requesting <strong>${targetCard.Name}</strong> [${targetCard.Set}] from <strong>${selectedBinder.twitch_username}</strong>`;
-document.getElementById('offerSelect').innerHTML = myBinder.cards.map((c, i) => <option value="${i}">${c.Name} [${c.Set}] (Owned: ${c.Count})</option>).join('');
-document.getElementById('tradeModal').style.display = 'flex';
+  document.getElementById('offerSelect').innerHTML = myBinder.cards.map((c, i) => `<option value="${i}">${c.Name} [${c.Set}] (Owned: ${c.Count})</option>`).join('');
+  document.getElementById('tradeModal').style.display = 'flex';
 }
 function closeTradeModal() { document.getElementById('tradeModal').style.display = 'none'; }
+
 async function submitTrade() {
-const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
-const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards.at(Number(document.getElementById('offerSelect').value));
-const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
-closeTradeModal();
-if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
+  const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
+  const offeredCard = allBinders.find(b => b.twitch_user_id === myId).cards.at(Number(document.getElementById('offerSelect').value));
+  const { error } = await db.from('trades').insert({ from_user_id: myId, from_username: myName, to_user_id: selectedBinder.twitch_user_id, to_username: selectedBinder.twitch_username, offered_card: offeredCard, requested_card: pendingTargetCard });
+  closeTradeModal();
+  if (error) alert('Trade error: ' + error.message); else { alert('Trade offer sent!'); loadTrades(); }
 }
+
 async function loadTrades() {
-const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
-const myId = currentUser?.user_metadata?.provider_id, incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
-document.getElementById('tradeBadge').textContent = incomingCount ? (${incomingCount}) : '';
-const list = document.getElementById('tradesList');
-if (!trades || !trades.length) { list.innerHTML = <p style="color:var(--muted);">No active trade offers right now.</p>; return; }
-list.innerHTML = trades.map(t => <div class="trade-box"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="text-align:center;width:110px;"><img src="${t.offered_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.offered_card.Name)}" data-set="${encodeURIComponent(t.offered_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;"><div style="font-size:0.78rem;margin-top:4px;"><strong>${t.offered_card.Name}</strong><br><span style="color:var(--muted);">${t.offered_card.Set}</span></div></div><div style="font-size:1.3rem;font-weight:800;color:var(--red);">⇄</div><div style="text-align:center;width:110px;"><img src="${t.requested_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.requested_card.Name)}" data-set="${encodeURIComponent(t.requested_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;"><div style="font-size:0.78rem;margin-top:4px;"><strong>${t.requested_card.Name}</strong><br><span style="color:var(--muted);">${t.requested_card.Set}</span></div></div><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}]<br><span style="color:var(--muted);">➔ wants</span> <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] <span style="color:var(--muted);">from</span> <strong>${t.to_username}</strong></div></div><div>${t.to_user_id === myId ? Accept Decline: ''}${t.from_user_id === myId ?Cancel Offer : ''}</div></div>).join('');
-list.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
+  const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
+  const myId = currentUser?.user_metadata?.provider_id, incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
+  document.getElementById('tradeBadge').textContent = incomingCount ? `(${incomingCount})` : '';
+  const list = document.getElementById('tradesList');
+  if (!trades || !trades.length) { list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`; return; }
+  list.innerHTML = trades.map(t => `<div class="trade-box"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="text-align:center;width:110px;"><img src="${t.offered_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.offered_card.Name)}" data-set="${encodeURIComponent(t.offered_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;"><div style="font-size:0.78rem;margin-top:4px;"><strong>${t.offered_card.Name}</strong><br><span style="color:var(--muted);">${t.offered_card.Set}</span></div></div><div style="font-size:1.3rem;font-weight:800;color:var(--red);">⇄</div><div style="text-align:center;width:110px;"><img src="${t.requested_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.requested_card.Name)}" data-set="${encodeURIComponent(t.requested_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;"><div style="font-size:0.78rem;margin-top:4px;"><strong>${t.requested_card.Name}</strong><br><span style="color:var(--muted);">${t.requested_card.Set}</span></div></div><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}]<br><span style="color:var(--muted);">➔ wants</span> <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] <span style="color:var(--muted);">from</span> <strong>${t.to_username}</strong></div></div><div>${t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : ''}${t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : ''}</div></div>`).join('');
+  list.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
 }
+
 async function respondTrade(tradeId, accept) {
 if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
 else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
