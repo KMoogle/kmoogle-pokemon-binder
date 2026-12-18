@@ -15,7 +15,7 @@
   * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
   body { margin: 0; background: radial-gradient(circle at top, #1f0a12 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; }
   #setAmbient { position: fixed; inset: 0; pointer-events: none; z-index: 0; transition: background 0.7s ease; }
-    #setCornerStamp { position: fixed; right: 24px; bottom: 20px; width: min(270px, 36vw); height: 125px; pointer-events: none; z-index: 2; background-position: right bottom; background-repeat: no-repeat; background-size: contain; opacity: 0.48; filter: drop-shadow(0 0 18px rgba(225,29,72,0.85)) drop-shadow(0 0 36px rgba(255,255,255,0.35)); transition: background-image 0.4s ease, filter 0.6s ease; }
+  #setCornerStamp { position: fixed; right: 24px; bottom: 20px; width: min(270px, 36vw); height: 125px; pointer-events: none; z-index: 2; background-position: right bottom; background-repeat: no-repeat; background-size: contain; opacity: 0.48; filter: drop-shadow(0 0 18px rgba(225,29,72,0.85)) drop-shadow(0 0 36px rgba(255,255,255,0.35)); transition: background-image 0.4s ease, filter 0.6s ease; }
   .side-art { position: fixed; top: 116px; bottom: 0; width: calc((100vw - 1220px) / 2); min-width: 170px; pointer-events: none; z-index: 0; background-position: center center; background-repeat: no-repeat; background-size: cover; opacity: 0.24; filter: saturate(1.3) contrast(1.08); transition: background-image 1.4s ease-in-out; }
   #sideLeft { left: 0; -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,0.95) 35%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(to right, rgba(0,0,0,0.95) 35%, rgba(0,0,0,0) 100%); }
   #sideRight { right: 0; -webkit-mask-image: linear-gradient(to left, rgba(0,0,0,0.95) 35%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(to left, rgba(0,0,0,0.95) 35%, rgba(0,0,0,0) 100%); }
@@ -106,10 +106,7 @@
   </div>
   <div id="tradesView" class="section-view" style="display:none;"><div id="tradesList"></div></div>
   <div id="leaderboardView" class="section-view" style="display:none;"><div id="leaderboardList"></div></div>
-  <div id="raresView" class="section-view" style="display:none;">
-    <div class="stats-bar"><strong>✨ Rare & Ultra Rare Pulls Across the Lair</strong></div>
-    <div class="grid" id="raresGrid"></div>
-  </div>
+  <div id="raresView" class="section-view" style="display:none;"><div class="stats-bar"><strong>✨ Rare & Ultra Rare Pulls Across the Lair</strong></div><div class="grid" id="raresGrid"></div></div>
   <div id="historyView" class="section-view" style="display:none;"><div id="historyList"></div></div>
   <div id="commandsView" class="section-view" style="display:none;">
     <div class="panel-box" style="display:block;line-height:1.7;">
@@ -127,10 +124,7 @@
     <p id="tradeTargetText"></p>
     <label style="display:block;margin-bottom:6px;color:var(--muted);">Select a card from your binder to offer:</label>
     <select id="offerSelect" style="width:100%;margin-bottom:16px;"></select>
-    <div style="display:flex;justify-content:flex-end;gap:10px;">
-      <button onclick="closeTradeModal()">Cancel</button>
-      <button class="primary" onclick="submitTrade()">Send Trade Offer</button>
-    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;"><button onclick="closeTradeModal()">Cancel</button><button class="primary" onclick="submitTrade()">Send Trade Offer</button></div>
   </div>
 </div>
 <div class="modal-bg" id="zoomModal" onclick="closeZoom()" style="cursor:zoom-out;">
@@ -206,19 +200,8 @@ function renderAuth() {
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
 async function logout() { await db.auth.signOut(); location.reload(); }
 function loadSelectedBinder() { selectedBinder = allBinders.find(b => b.twitch_user_id === document.getElementById('userSelect').value); currentPage = 0; buildPages(); }
-function normalizeDate(d) {
-  if (!d) return '9999-12-31';
-  const clean = String(d).replace(/\//g, '-').trim();
-  return /^\d{4}-\d{2}-\d{2}/.test(clean) ? clean.slice(0, 10) : '9999-12-31';
-}
-
-function getCardNum(c) {
-  if (!c.ImageUrl) return 999999;
-  const m = c.ImageUrl.match(/\/(\d+)(?:_hires)?\.(?:png|jpg|webp)|\/(\d+)\/high\./i);
-  const num = m ? parseInt(m[1] || m[2], 10) : NaN;
-  return isNaN(num) ? 999999 : num;
-}
-
+function normalizeDate(d) { if (!d) return '9999-12-31'; const c = String(d).replace(/\//g, '-').trim(); return /^\d{4}-\d{2}-\d{2}/.test(c) ? c.slice(0, 10) : '9999-12-31'; }
+function getCardNum(c) { if (!c.ImageUrl) return 999999; const m = c.ImageUrl.match(/\/(\d+)(?:_hires)?\.(?:png|jpg|webp)|\/(\d+)\/high\./i); const n = m ? parseInt(m[1] || m[2], 10) : NaN; return isNaN(n) ? 999999 : n; }
 function buildPages() {
   if (!selectedBinder) return;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -249,33 +232,24 @@ const SCENIC_BANNERS = [
   "https://" + "images.pokemontcg.io" + "/sv2/203_hires.png",
   "https://" + "images.pokemontcg.io" + "/swsh10/189_hires.png"
 ];
-
-const SET_LOGO_OVERRIDES = {
-  "hidden fates": "https://" + "images.pokemontcg.io" + "/sm115/logo.png",
-  "temporal forces": "https://" + "images.pokemontcg.io" + "/sv5/logo.png"
-};
+const SET_LOGO_OVERRIDES = { "hidden fates": "https://" + "images.pokemontcg.io" + "/sm115/logo.png", "temporal forces": "https://" + "images.pokemontcg.io" + "/sv5/logo.png" };
 
 function applySetMoodColor(logoUrl) {
-  const ambient = document.getElementById('setAmbient');
-  const box = document.querySelector('.container');
-  const stamp = document.getElementById('setCornerStamp');
+  const ambient = document.getElementById('setAmbient'), box = document.querySelector('.container'), stamp = document.getElementById('setCornerStamp');
   if (!logoUrl) {
     ambient.style.background = 'none';
     if (box) { box.style.background = 'none'; box.style.boxShadow = 'none'; }
     if (stamp) stamp.style.filter = 'drop-shadow(0 0 18px rgba(225,29,72,0.85))';
     return;
   }
-  const img = new Image();
-  img.crossOrigin = 'Anonymous';
+  const img = new Image(); img.crossOrigin = 'Anonymous';
   img.onload = () => {
     try {
       const c = document.createElement('canvas'); c.width = 24; c.height = 24;
       const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, 24, 24);
       const data = ctx.getImageData(0, 0, 24, 24).data;
       let r = 0, g = 0, b = 0, count = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] > 120 && (data[i] + data[i + 1] + data[i + 2]) > 60) { r += data[i]; g += data[i + 1]; b += data[i + 2]; count++; }
-      }
+      for (let i = 0; i < data.length; i += 4) { if (data[i + 3] > 120 && (data[i] + data[i + 1] + data[i + 2]) > 60) { r += data[i]; g += data[i + 1]; b += data[i + 2]; count++; } }
       if (count > 0) {
         r = Math.round(r / count); g = Math.round(g / count); b = Math.round(b / count);
         ambient.style.background = `radial-gradient(circle at 50% 35%, rgba(${r},${g},${b},0.28) 0%, rgba(${r},${g},${b},0.08) 50%, transparent 80%)`;
@@ -286,119 +260,28 @@ function applySetMoodColor(logoUrl) {
   };
   img.src = logoUrl;
 }
+
 function startSideArtRotation(artPool) {
   if (sideRotateTimer) clearInterval(sideRotateTimer);
   const leftEl = document.getElementById('sideLeft'), rightEl = document.getElementById('sideRight');
   if (!artPool || !artPool.length) { leftEl.style.backgroundImage = 'none'; rightEl.style.backgroundImage = 'none'; return; }
-  const updateSides = () => {
-    leftEl.style.backgroundImage = `url("${artPool[sideSlideIdx % artPool.length]}")`;
-    rightEl.style.backgroundImage = `url("${artPool[(sideSlideIdx + 1) % artPool.length]}")`;
-    sideSlideIdx++;
-  };
+  const updateSides = () => { leftEl.style.backgroundImage = `url("${artPool[sideSlideIdx % artPool.length]}")`; rightEl.style.backgroundImage = `url("${artPool[(sideSlideIdx + 1) % artPool.length]}")`; sideSlideIdx++; };
   updateSides();
   if (artPool.length > 1) sideRotateTimer = setInterval(updateSides, 8000);
 }
 
 async function updateSetBackdrop(page) {
   const stamp = document.getElementById('setCornerStamp');
-  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) {
-    stamp.style.backgroundImage = 'none'; applySetMoodColor(''); startSideArtRotation([]); return;
-  }
+  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) { stamp.style.backgroundImage = 'none'; applySetMoodColor(''); startSideArtRotation([]); return; }
   startSideArtRotation(SCENIC_BANNERS);
   const cacheKey = page.title.toLowerCase().trim();
-  if (setMetaCache[cacheKey] !== undefined) {
-    stamp.style.backgroundImage = setMetaCache[cacheKey] ? `url("${setMetaCache[cacheKey]}")` : 'none';
-    applySetMoodColor(setMetaCache[cacheKey]); return;
-  }
+  if (setMetaCache[cacheKey] !== undefined) { stamp.style.backgroundImage = setMetaCache[cacheKey] ? `url("${setMetaCache[cacheKey]}")` : 'none'; applySetMoodColor(setMetaCache[cacheKey]); return; }
   let logoUrl = SET_LOGO_OVERRIDES[cacheKey] || '';
   if (!logoUrl) {
-    try {
-      const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/sets?name=${encodeURIComponent(page.title)}`);
-      const list = await res.json();
-      const match = Array.isArray(list) ? (list.find(s => s.name.toLowerCase() === cacheKey && s.logo) || list.find(s => s.logo)) : null;
-      if (match && match.logo) logoUrl = match.logo + '.png';
-    } catch (e) {}
+    try { const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/sets?name=${encodeURIComponent(page.title)}`); const list = await res.json(); const m = Array.isArray(list) ? (list.find(s => s.name.toLowerCase() === cacheKey && s.logo) || list.find(s => s.logo)) : null; if (m && m.logo) logoUrl = m.logo + '.png'; } catch (e) {}
   }
   if (!logoUrl) {
-    try {
-      const q = encodeURIComponent(`name:"${page.title.replace(/"/g, '')}"`);
-      const res = await fetch(`https://${"api.pokemontcg.io"}/v2/sets?q=${q}&pageSize=1`);
-      const json = await res.json();
-      logoUrl = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.logo || '';
-    } catch (e) {}
-  }
-  setMetaCache[cacheKey] = logoUrl;
-  stamp.style.backgroundImage = logoUrl ? `url("${logoUrl}")` : 'none';
-  applySetMoodColor(logoUrl);
-}
-
-function startSideArtRotation(artPool) {
-  if (sideRotateTimer) clearInterval(sideRotateTimer);
-  const leftEl = document.getElementById('sideLeft'), rightEl = document.getElementById('sideRight');
-  if (!artPool || !artPool.length) { leftEl.style.backgroundImage = 'none'; rightEl.style.backgroundImage = 'none'; return; }
-  const updateSides = () => {
-    leftEl.style.backgroundImage = `url("${artPool[sideSlideIdx % artPool.length]}")`;
-    rightEl.style.backgroundImage = `url("${artPool[(sideSlideIdx + 1) % artPool.length]}")`;
-    sideSlideIdx++;
-  };
-  updateSides();
-  if (artPool.length > 1) sideRotateTimer = setInterval(updateSides, 8000);
-}
-
-async function updateSetBackdrop(page) {
-  const stamp = document.getElementById('setCornerStamp');
-  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) {
-    stamp.style.backgroundImage = 'none'; applySetMoodColor(''); startSideArtRotation([]); return;
-  }
-  startSideArtRotation(SCENIC_BANNERS);
-  const cacheKey = page.title.toLowerCase().trim();
-  if (setMetaCache[cacheKey] !== undefined) {
-    stamp.style.backgroundImage = setMetaCache[cacheKey] ? `url("${setMetaCache[cacheKey]}")` : 'none';
-    applySetMoodColor(setMetaCache[cacheKey]); return;
-  }
-  let logoUrl = SET_LOGO_OVERRIDES[cacheKey] || '';
-  if (!logoUrl) {
-    try {
-      const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/sets?name=${encodeURIComponent(page.title)}`);
-      const list = await res.json();
-      const match = Array.isArray(list) ? (list.find(s => s.name.toLowerCase() === cacheKey && s.logo) || list.find(s => s.logo)) : null;
-      if (match && match.logo) logoUrl = match.logo + '.png';
-    } catch (e) {}
-  }
-  if (!logoUrl) {
-    try {
-      const q = encodeURIComponent(`name:"${page.title.replace(/"/g, '')}"`);
-      const res = await fetch(`https://${"api.pokemontcg.io"}/v2/sets?q=${q}&pageSize=1`);
-      const json = await res.json();
-      logoUrl = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.logo || '';
-    } catch (e) {}
-  }
-  setMetaCache[cacheKey] = logoUrl;
-  stamp.style.backgroundImage = logoUrl ? `url("${logoUrl}")` : 'none';
-  applySetMoodColor(logoUrl);
-}
-  let artPool = page.cards.map(c => c.ImageUrl).filter(Boolean);
-  if (artPool.length < 2) allBinders.forEach(b => (b.cards || []).forEach(c => { if (c.ImageUrl && artPool.length < 12) artPool.push(c.ImageUrl); }));
-  startSideArtRotation(artPool);
-  const cacheKey = page.title.toLowerCase();
-  if (setMetaCache[cacheKey] !== undefined) {
-    stamp.style.backgroundImage = setMetaCache[cacheKey] ? `url("${setMetaCache[cacheKey]}")` : 'none';
-    applySetMoodColor(setMetaCache[cacheKey]); return;
-  }
-  let logoUrl = '';
-  try {
-    const res = await fetch(`https://${"api.tcgdex.net"}/v2/en/sets?name=${encodeURIComponent(page.title)}`);
-    const list = await res.json();
-    const match = Array.isArray(list) ? (list.find(s => s.name.toLowerCase() === cacheKey && s.logo) || list.find(s => s.logo)) : null;
-    if (match && match.logo) logoUrl = match.logo + '.png';
-  } catch (e) {}
-  if (!logoUrl) {
-    try {
-      const q = encodeURIComponent(`name:"${page.title.replace(/"/g, '')}"`);
-      const res = await fetch(`https://${"api.pokemontcg.io"}/v2/sets?q=${q}&pageSize=1`);
-      const json = await res.json();
-      logoUrl = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.logo || '';
-    } catch (e) {}
+    try { const q = encodeURIComponent(`name:"${page.title.replace(/"/g, '')}"`); const res = await fetch(`https://${"api.pokemontcg.io"}/v2/sets?q=${q}&pageSize=1`); const j = await res.json(); logoUrl = j && j.data && j.data.at(0) && j.data.at(0).images && j.data.at(0).images.logo || ''; } catch (e) {}
   }
   setMetaCache[cacheKey] = logoUrl;
   stamp.style.backgroundImage = logoUrl ? `url("${logoUrl}")` : 'none';
@@ -435,47 +318,32 @@ async function fixCardImage(imgEl) {
     for (const item of candidates.slice(0, 12)) {
       const dRes = await fetch(`https://${"api.tcgdex.net"}/v2/en/cards/${encodeURIComponent(item.id)}`);
       const detail = await dRes.json();
-      if (detail && detail.set && detail.set.name && detail.set.name.toLowerCase() === set.toLowerCase()) {
-        const url = item.image + "/high.png"; imageCache[cacheKey] = url; imgEl.src = url; return;
-      }
+      if (detail && detail.set && detail.set.name && detail.set.name.toLowerCase() === set.toLowerCase()) { const url = item.image + "/high.png"; imageCache[cacheKey] = url; imgEl.src = url; return; }
     }
     if (candidates.length > 0) { const u = candidates.at(0).image + "/high.png"; imageCache[cacheKey] = u; imgEl.src = u; return; }
   } catch (e) {}
   try {
     const q = encodeURIComponent(`name:"${name.replace(/"/g, '')}" set.name:"${set.replace(/"/g, '')}"`);
     const res = await fetch(`https://${"api.pokemontcg.io"}/v2/cards?q=${q}&pageSize=1`);
-    const json = await res.json();
-    const found = json && json.data && json.data.at(0) && json.data.at(0).images && json.data.at(0).images.large;
+    const j = await res.json();
+    const found = j && j.data && j.data.at(0) && j.data.at(0).images && j.data.at(0).images.large;
     if (found) { imageCache[cacheKey] = found; imgEl.src = found; return; }
   } catch (e) {}
   imgEl.src = FALLBACK_IMG;
 }
 
 function changePage(delta) { currentPage = Math.max(0, Math.min(pages.length - 1, currentPage + delta)); renderPage(); }
-function openZoom(imgEl) {
-  document.getElementById('zoomImg').src = imgEl.src;
-  const cardBox = imgEl.closest('.card');
-  const title = cardBox ? cardBox.querySelector('.card-name')?.textContent : '';
-  const meta = cardBox ? cardBox.querySelector('.card-meta')?.textContent : '';
-  document.getElementById('zoomCaption').textContent = title ? `${title} — ${meta}` : '';
-  document.getElementById('zoomModal').style.display = 'flex';
-}
+function openZoom(imgEl) { document.getElementById('zoomImg').src = imgEl.src; const box = imgEl.closest('.card'); const t = box ? box.querySelector('.card-name')?.textContent : ''; const m = box ? box.querySelector('.card-meta')?.textContent : ''; document.getElementById('zoomCaption').textContent = t ? `${t} — ${m}` : ''; document.getElementById('zoomModal').style.display = 'flex'; }
 function closeZoom() { document.getElementById('zoomModal').style.display = 'none'; }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeZoom(); });
 
 function renderLeaderboard() {
-  const ranked = allBinders.map(b => {
-    const cards = b.cards || [];
-    const total = cards.reduce((s, c) => s + c.Count, 0);
-    const rares = cards.filter(c => c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)).reduce((s, c) => s + c.Count, 0);
-    return { id: b.twitch_user_id, name: b.twitch_username, total, unique: cards.length, rares };
-  }).sort((a, b) => b.total - a.total);
+  const ranked = allBinders.map(b => { const cards = b.cards || []; return { id: b.twitch_user_id, name: b.twitch_username, total: cards.reduce((s, c) => s + c.Count, 0), unique: cards.length, rares: cards.filter(c => c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)).reduce((s, c) => s + c.Count, 0) }; }).sort((a, b) => b.total - a.total);
   document.getElementById('leaderboardList').innerHTML = ranked.map((r, i) => `<div class="panel-box"><div><strong>#${i + 1} ${r.name}</strong> — ${r.total} Total Cards (${r.unique} Unique • ${r.rares} Rare+)</div><button class="primary" onclick="document.getElementById('userSelect').value='${r.id}';loadSelectedBinder();openSection('binder');">View Binder</button></div>`).join('');
 }
 
 function renderRares() {
-  const hits = [];
-  allBinders.forEach(b => (b.cards || []).forEach(c => { if (c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)) hits.push({ owner: b.twitch_username, ...c }); }));
+  const hits = []; allBinders.forEach(b => (b.cards || []).forEach(c => { if (c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)) hits.push({ owner: b.twitch_username, ...c }); }));
   const grid = document.getElementById('raresGrid');
   if (!hits.length) { grid.innerHTML = `<p style="color:var(--muted);">No rare hits found yet.</p>`; return; }
   grid.innerHTML = hits.slice(0, 60).map(c => `<div class="card"><div class="badge">${c.owner}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
