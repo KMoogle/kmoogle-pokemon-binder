@@ -187,6 +187,7 @@ async function init() {
     if (filtered.length > 0) { select.value = filtered.at(0).twitch_user_id; loadSelectedBinder(); }
   });
   document.getElementById('searchInput').addEventListener('input', () => buildPages());
+  startSideArtRotation(SCENIC_BANNERS);
   loadSelectedBinder();
   loadTrades();
 }
@@ -225,12 +226,10 @@ function buildPages() {
 }
 
 const SCENIC_BANNERS = [
-  "https://" + "images.pokemontcg.io" + "/swsh7/215_hires.png",
-  "https://" + "images.pokemontcg.io" + "/swsh12pt5/GG70_hires.png",
-  "https://" + "images.pokemontcg.io" + "/sv3pt5/199_hires.png",
-  "https://" + "images.pokemontcg.io" + "/swsh8/270_hires.png",
-  "https://" + "images.pokemontcg.io" + "/sv2/203_hires.png",
-  "https://" + "images.pokemontcg.io" + "/swsh10/189_hires.png"
+  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/3/3c/Mount_Fuji_and_Lake_Kawaguchi.jpg/1280px-Mount_Fuji_and_Lake_Kawaguchi.jpg",
+  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/e/e7/Aurora_borealis_over_Eielson_Air_Force_Base%2C_Alaska.jpg/1280px-Aurora_borealis_over_Eielson_Air_Force_Base%2C_Alaska.jpg",
+  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/6/6e/Cherry_blossoms_at_Chidorigafuchi%2C_Tokyo.jpg/1280px-Cherry_blossoms_at_Chidorigafuchi%2C_Tokyo.jpg",
+  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/a/a9/Milky_Way_Arch_over_Alstrom_Point.jpg/1280px-Milky_Way_Arch_over_Alstrom_Point.jpg"
 ];
 const SET_LOGO_OVERRIDES = { "hidden fates": "https://" + "images.pokemontcg.io" + "/sm115/logo.png", "temporal forces": "https://" + "images.pokemontcg.io" + "/sv5/logo.png" };
 
@@ -272,8 +271,7 @@ function startSideArtRotation(artPool) {
 
 async function updateSetBackdrop(page) {
   const stamp = document.getElementById('setCornerStamp');
-  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) { stamp.style.backgroundImage = 'none'; applySetMoodColor(''); startSideArtRotation([]); return; }
-  startSideArtRotation(SCENIC_BANNERS);
+  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) { stamp.style.backgroundImage = 'none'; applySetMoodColor(''); return; }
   const cacheKey = page.title.toLowerCase().trim();
   if (setMetaCache[cacheKey] !== undefined) { stamp.style.backgroundImage = setMetaCache[cacheKey] ? `url("${setMetaCache[cacheKey]}")` : 'none'; applySetMoodColor(setMetaCache[cacheKey]); return; }
   let logoUrl = SET_LOGO_OVERRIDES[cacheKey] || '';
