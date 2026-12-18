@@ -187,6 +187,13 @@ function renderAuth() {
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
 async function logout() { await db.auth.signOut(); location.reload(); }
 function loadSelectedBinder() { selectedBinder = allBinders.find(b => b.twitch_user_id === document.getElementById('userSelect').value); currentPage = 0; buildPages(); }
+function getCardNum(c) {
+  if (!c.ImageUrl) return 999999;
+  const m = c.ImageUrl.match(/\/(\d+)(?:_hires)?\.(?:png|jpg|webp)|\/(\d+)\/high\./i);
+  const num = m ? parseInt(m[1] || m[2], 10) : NaN;
+  return isNaN(num) ? 999999 : num;
+}
+
 function buildPages() {
   if (!selectedBinder) return;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -196,7 +203,12 @@ function buildPages() {
   else {
     const grouped = {};
     cards.forEach(c => { if (!grouped[c.Set]) grouped[c.Set] = { set: c.Set, date: c.ReleaseDate || '9999-12-31', cards: [] }; grouped[c.Set].cards.push(c); });
-    pages = Object.values(grouped).sort((a, b) => a.date.localeCompare(b.date) || a.set.localeCompare(b.set)).map(g => ({ title: g.set, cards: g.cards.sort((a, b) => a.Name.localeCompare(b.Name)) }));
+    pages = Object.values(grouped)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.set.localeCompare(b.set))
+      .map(g => ({
+        title: g.set,
+        cards: g.cards.sort((a, b) => (getCardNum(a) - getCardNum(b)) || a.Name.localeCompare(b.Name))
+      }));
   }
   if (currentPage >= pages.length) currentPage = 0;
   renderPage();
