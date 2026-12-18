@@ -122,6 +122,13 @@
     </div>
   </div>
 </div>
+<div class="modal-bg" id="zoomModal" onclick="closeZoom()" style="cursor:zoom-out;">
+  <div style="text-align:center;max-width:440px;width:92%;" onclick="event.stopPropagation()">
+    <img id="zoomImg" src="" alt="" style="width:100%;border-radius:16px;box-shadow:0 0 36px rgba(225,29,72,0.65);border:2px solid var(--red);">
+    <div id="zoomCaption" style="margin-top:12px;font-size:1.05rem;font-weight:700;color:#fff;"></div>
+    <button class="primary" onclick="closeZoom()" style="margin-top:12px;">Close</button>
+  </div>
+</div>
 <script>
 const SUPABASE_URL = "https://" + "odlkikrkdnyvibloqcro" + ".supabase.co";
 const SUPABASE_KEY = "sb_publishable_PsneS8vH_sXuAUleTU_2lQ_A08ZRyjP";
@@ -199,7 +206,7 @@ function renderPage() {
   const grid = document.getElementById('cardGrid');
   if (!pages.length || !pages[currentPage].cards.length) { grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`; document.getElementById('pageLabel').textContent = 'Page 0 of 0'; return; }
   const page = pages[currentPage], myId = currentUser?.user_metadata?.provider_id, canTrade = currentUser && myId && selectedBinder.twitch_user_id !== myId;
-  grid.innerHTML = page.cards.map(c => `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`).join('');
+  grid.innerHTML = page.cards.map(c => `<div class="card">${c.Count > 1 ? `<div class="badge">*${c.Count}</div>` : ''}<img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity || 'Standard'}</div>${canTrade ? `<button class="primary" style="width:100%;" onclick='openTradeModal(${JSON.stringify(c).replace(/'/g, "&#39;")})'>Trade For This</button>` : ''}</div>`).join('');
   grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
   document.getElementById('pageLabel').textContent = `Page ${currentPage + 1} / ${pages.length} — ${page.title}`;
   document.getElementById('prevBtn').disabled = currentPage === 0;
@@ -244,7 +251,7 @@ function renderRares() {
   allBinders.forEach(b => (b.cards || []).forEach(c => { if (c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)) hits.push({ owner: b.twitch_username, ...c }); }));
   const grid = document.getElementById('raresGrid');
   if (!hits.length) { grid.innerHTML = `<p style="color:var(--muted);">No rare hits found yet.</p>`; return; }
-  grid.innerHTML = hits.slice(0, 60).map(c => `<div class="card"><div class="badge">${c.owner}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" onerror="fixCardImage(this)"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
+  grid.innerHTML = hits.slice(0, 60).map(c => `<div class="card"><div class="badge">${c.owner}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" alt="${c.Name}" loading="lazy" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
   grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
 }
 
@@ -264,6 +271,16 @@ function openTradeModal(targetCard) {
   document.getElementById('tradeModal').style.display = 'flex';
 }
 function closeTradeModal() { document.getElementById('tradeModal').style.display = 'none'; }
+function openZoom(imgEl) {
+  document.getElementById('zoomImg').src = imgEl.src;
+  const cardBox = imgEl.closest('.card');
+  const title = cardBox ? cardBox.querySelector('.card-name')?.textContent : '';
+  const meta = cardBox ? cardBox.querySelector('.card-meta')?.textContent : '';
+  document.getElementById('zoomCaption').textContent = title ? `${title} — ${meta}` : '';
+  document.getElementById('zoomModal').style.display = 'flex';
+}
+function closeZoom() { document.getElementById('zoomModal').style.display = 'none'; }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeZoom(); });
 
 async function submitTrade() {
   const myId = currentUser.user_metadata.provider_id, myName = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name;
