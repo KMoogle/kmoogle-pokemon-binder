@@ -85,8 +85,9 @@
     <div class="header-right" id="authArea"></div>
   </div>
   <div class="controls">
-    <input type="text" id="trainerFilter" placeholder="Filter trainers..." style="width:160px;">
+    <input type="text" id="trainerFilter" placeholder="Filter trainers..." style="width:155px;">
     <select id="userSelect"></select>
+    <select id="rarityFilter"><option value="">All Rarities</option></select>
     <input type="text" id="searchInput" placeholder="Search Pokémon or Set...">
   </div>
 </header>
@@ -140,7 +141,7 @@ const SUPABASE_KEY = "sb_publishable_PsneS8vH_sXuAUleTU_2lQ_A08ZRyjP";
 const FALLBACK_IMG = "https://" + "images.pokemontcg.io" + "/base1/4_hires.png";
 const imageCache = {};
 const setMetaCache = {};
-let db, allBinders = [], currentUser = null, selectedBinder = null, pages = [], currentPage = 0, pendingTargetCard = null, sideRotateTimer = null, sideSlideIdx = 0;
+let db, allBinders = [], currentUser = null, selectedBinder = null, pages = [], currentPage = 0, pendingTargetCard = null;
 
 function toggleMenu(open) {
   document.getElementById('sideDrawer').style.display = open ? 'flex' : 'none';
@@ -185,7 +186,8 @@ async function init() {
     renderDropdown(filtered);
     if (filtered.length > 0) { select.value = filtered.at(0).twitch_user_id; loadSelectedBinder(); }
   });
-  document.getElementById('searchInput').addEventListener('input', () => buildPages());
+  document.getElementById('rarityFilter').addEventListener('change', () => { currentPage = 0; buildPages(); });
+  document.getElementById('searchInput').addEventListener('input', () => { currentPage = 0; buildPages(); });
   loadSelectedBinder();
   loadTrades();
 }
@@ -198,16 +200,32 @@ function renderAuth() {
 
 async function loginTwitch() { await db.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.origin + window.location.pathname } }); }
 async function logout() { await db.auth.signOut(); location.reload(); }
-function loadSelectedBinder() { selectedBinder = allBinders.find(b => b.twitch_user_id === document.getElementById('userSelect').value); currentPage = 0; buildPages(); }
+
+function loadSelectedBinder() {
+  selectedBinder = allBinders.find(b => b.twitch_user_id === document.getElementById('userSelect').value);
+  const rf = document.getElementById('rarityFilter');
+  const rarities = [...new Set((selectedBinder?.cards || []).map(c => c.Rarity || 'Standard'))].sort();
+  rf.innerHTML = `<option value="">All Rarities</option>` + rarities.map(r => `<option value="${r}">${r}</option>`).join('');
+  currentPage = 0;
+  buildPages();
+}
+
 function normalizeDate(d) { if (!d) return '9999-12-31'; const c = String(d).replace(/\//g, '-').trim(); return /^\d{4}-\d{2}-\d{2}/.test(c) ? c.slice(0, 10) : '9999-12-31'; }
 function getCardNum(c) { if (!c.ImageUrl) return 999999; const m = c.ImageUrl.match(/\/(\d+)(?:_hires)?\.(?:png|jpg|webp)|\/(\d+)\/high\./i); const n = m ? parseInt(m[1] || m[2], 10) : NaN; return isNaN(n) ? 999999 : n; }
 function buildPages() {
   if (!selectedBinder) return;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();
-  const cards = (selectedBinder.cards || []).filter(c => !query || c.Name.toLowerCase().includes(query) || c.Set.toLowerCase().includes(query));
-  document.getElementById('statsBar').innerHTML = `<div><strong>${selectedBinder.twitch_username}'s Collection</strong> — ${cards.reduce((s, c) => s + c.Count, 0)} Total Cards (${cards.length} Unique)</div>`;
-  if (query) { pages = [{ title: `Search: "${query}"`, cards }]; }
-  else {
+  const rarityVal = document.getElementById('rarityFilter').value;
+  const cards = (selectedBinder.cards || []).filter(c => {
+    const matchText = !query || c.Name.toLowerCase().includes(query) || c.Set.toLowerCase().includes(query);
+    const matchRarity = !rarityVal || (c.Rarity || 'Standard') === rarityVal;
+    return matchText && matchRarity;
+  });
+  document.getElementById('statsBar').innerHTML = `<div><strong>${selectedBinder.twitch_username}'s Collection</strong> — ${cards.reduce((s, c) => s + c.Count, 0)} Total Cards (${cards.length} Unique)${rarityVal ? ` • Filtered: ${rarityVal}` : ''}</div>`;
+  if (query || rarityVal) {
+    const label = [rarityVal, query ? `"${query}"` : ''].filter(Boolean).join(' • ');
+    pages = [{ title: `Filtered: ${label}`, cards: cards.sort((a, b) => a.Name.localeCompare(b.Name)) }];
+  } else {
     const grouped = {};
     cards.forEach(c => {
       const norm = normalizeDate(c.ReleaseDate);
@@ -223,12 +241,6 @@ function buildPages() {
   renderPage();
 }
 
-const SCENIC_BANNERS = [
-  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/3/3c/Mount_Fuji_and_Lake_Kawaguchi.jpg/1280px-Mount_Fuji_and_Lake_Kawaguchi.jpg",
-  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/e/e7/Aurora_borealis_over_Eielson_Air_Force_Base%2C_Alaska.jpg/1280px-Aurora_borealis_over_Eielson_Air_Force_Base%2C_Alaska.jpg",
-  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/6/6e/Cherry_blossoms_at_Chidorigafuchi%2C_Tokyo.jpg/1280px-Cherry_blossoms_at_Chidorigafuchi%2C_Tokyo.jpg",
-  "https://" + "upload.wikimedia.org" + "/wikipedia/commons/thumb/a/a9/Milky_Way_Arch_over_Alstrom_Point.jpg/1280px-Milky_Way_Arch_over_Alstrom_Point.jpg"
-];
 const SET_LOGO_OVERRIDES = { "hidden fates": "https://" + "images.pokemontcg.io" + "/sm115/logo.png", "temporal forces": "https://" + "images.pokemontcg.io" + "/sv5/logo.png" };
 
 function applySetMoodColor(logoUrl) {
@@ -260,7 +272,7 @@ function applySetMoodColor(logoUrl) {
 
 async function updateSetBackdrop(page) {
   const stamp = document.getElementById('setCornerStamp');
-  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:')) { stamp.style.backgroundImage = 'none'; applySetMoodColor(''); return; }
+  if (!page || !page.cards || !page.cards.length || page.title.startsWith('Search:') || page.title.startsWith('Filtered:')) { stamp.style.backgroundImage = 'none'; applySetMoodColor(''); return; }
   const cacheKey = page.title.toLowerCase().trim();
   if (setMetaCache[cacheKey] !== undefined) { stamp.style.backgroundImage = setMetaCache[cacheKey] ? `url("${setMetaCache[cacheKey]}")` : 'none'; applySetMoodColor(setMetaCache[cacheKey]); return; }
   let logoUrl = SET_LOGO_OVERRIDES[cacheKey] || '';
