@@ -13,10 +13,12 @@
 <style>
   :root { --bg: #0b0b0f; --panel: #15151d; --red: #e11d48; --red-glow: rgba(225,29,72,0.35); --text: #f3f4f6; --muted: #9ca3af; }
   * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
-  body { margin: 0; background: radial-gradient(circle at top, #1f0a12 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; }
+  body { margin: 0; background: radial-gradient(circle at top, #1f0a12 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; transition: background 0.6s ease; }
+  body.rare-theme { background: radial-gradient(circle at top, #271b08 0%, #120b1f 55%, var(--bg) 100%); }
   #setAmbient { position: fixed; inset: 0; pointer-events: none; z-index: 0; transition: background 0.7s ease; }
   #setCornerStamp { position: fixed; right: 24px; bottom: 20px; width: min(270px, 36vw); height: 125px; pointer-events: none; z-index: 2; background-position: right bottom; background-repeat: no-repeat; background-size: contain; opacity: 0.48; filter: drop-shadow(0 0 18px rgba(225,29,72,0.85)) drop-shadow(0 0 36px rgba(255,255,255,0.35)); transition: background-image 0.4s ease, filter 0.6s ease; }
-  .side-art { position: fixed; top: 116px; bottom: 0; width: 220px; pointer-events: none; z-index: 15; opacity: 0.45; background-color: transparent; background-image: radial-gradient(circle at 50% 50%, #e11d48 0 7px, #0b0b0f 8px 12px, rgba(225,29,72,0.6) 13px 16px, transparent 17px), linear-gradient(to bottom, transparent 48%, rgba(225,29,72,0.45) 49% 51%, transparent 52%), radial-gradient(circle at 50% 50%, transparent 44px, rgba(225,29,72,0.45) 45px 48px, transparent 49px); background-size: 130px 130px; background-repeat: repeat; }
+  .side-art { position: fixed; top: 116px; bottom: 0; width: 220px; pointer-events: none; z-index: 15; opacity: 0.45; background-color: transparent; background-image: radial-gradient(circle at 50% 50%, #e11d48 0 7px, #0b0b0f 8px 12px, rgba(225,29,72,0.6) 13px 16px, transparent 17px), linear-gradient(to bottom, transparent 48%, rgba(225,29,72,0.45) 49% 51%, transparent 52%), radial-gradient(circle at 50% 50%, transparent 44px, rgba(225,29,72,0.45) 45px 48px, transparent 49px); background-size: 130px 130px; background-repeat: repeat; transition: opacity 0.5s ease; }
+  body.rare-theme .side-art { opacity: 0.5; background-image: repeating-linear-gradient(45deg, rgba(250,204,21,0.18) 0 2px, transparent 2px 36px), repeating-linear-gradient(-45deg, rgba(168,85,247,0.22) 0 2px, transparent 2px 36px), radial-gradient(circle at 50% 50%, rgba(250,204,21,0.5) 0 5px, transparent 6px); background-size: 72px 72px; }
   #sideLeft { left: 0; -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(to right, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); }
   #sideRight { right: 0; -webkit-mask-image: linear-gradient(to left, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(to left, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%); }
   @media (max-width: 900px) { .side-art { display: none; } }
@@ -81,7 +83,7 @@
     <h1><span>KMoogle's Lair</span> Pokémon Binder</h1>
     <div class="header-right" id="authArea"></div>
   </div>
-  <div class="controls">
+  <div class="controls" id="binderControls">
     <input type="text" id="trainerFilter" placeholder="Filter trainers..." style="width:150px;">
     <select id="userSelect"></select>
     <select id="setFilter"><option value="">All Sets</option></select>
@@ -106,11 +108,13 @@
   <div id="tradesView" class="section-view" style="display:none;"><div id="tradesList"></div></div>
   <div id="leaderboardView" class="section-view" style="display:none;"><div id="leaderboardList"></div></div>
   <div id="raresView" class="section-view" style="display:none;">
-    <div class="stats-bar">
-      <strong id="raresCountLabel">✨ Rare & Ultra Rare Pulls Across the Lair</strong>
+    <div class="stats-bar" style="border-color:rgba(250,204,21,0.45);">
+      <strong id="raresCountLabel" style="color:#facc15;">✨ Rare & Secret Rare Showcase</strong>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <select id="rareTrainerFilter" onchange="renderRares()"><option value="">All Trainers</option></select>
+        <select id="rareSetFilter" onchange="renderRares()"><option value="">All Sets</option></select>
         <select id="rareRarityFilter" onchange="renderRares()"><option value="">All Rare+ Tiers</option></select>
+        <input type="text" id="rareSearchInput" oninput="renderRares()" placeholder="Search rare Pokémon..." style="width:170px;">
       </div>
     </div>
     <div class="grid" id="raresGrid"></div>
@@ -157,6 +161,8 @@ function toggleMenu(open) {
 
 function openSection(name) {
   toggleMenu(false);
+  document.body.classList.toggle('rare-theme', name === 'rares');
+  document.getElementById('binderControls').style.display = (name === 'binder') ? 'flex' : 'none';
   document.querySelectorAll('.section-view').forEach(el => el.style.display = 'none');
   document.getElementById(name + 'View').style.display = (name === 'binder') ? 'flex' : 'block';
   document.getElementById('tabBinder').classList.toggle('active', name === 'binder');
@@ -354,29 +360,35 @@ function closeZoom() { document.getElementById('zoomModal').style.display = 'non
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeZoom(); });
 
 function renderLeaderboard() {
-  const ranked = allBinders.map(b => { const cards = b.cards || []; return { id: b.twitch_user_id, name: b.twitch_username, total: cards.reduce((s, c) => s + c.Count, 0), unique: cards.length, rares: cards.filter(c => c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)).reduce((s, c) => s + c.Count, 0) }; }).sort((a, b) => b.total - a.total);
+  const ranked = allBinders.map(b => { const cards = b.cards || []; return { id: b.twitch_user_id, name: b.twitch_username, total: cards.reduce((s, c) => s + c.Count, 0), unique: cards.length, rares: cards.filter(c => c.Rarity && !['Common', 'Uncommon', 'Standard', 'None'].includes(c.Rarity)).reduce((s, c) => s + c.Count, 0) }; }).sort((a, b) => b.total - a.total);
   document.getElementById('leaderboardList').innerHTML = ranked.map((r, i) => `<div class="panel-box"><div><strong>#${i + 1} ${r.name}</strong> — ${r.total} Total Cards (${r.unique} Unique • ${r.rares} Rare+)</div><button class="primary" onclick="document.getElementById('userSelect').value='${r.id}';loadSelectedBinder();openSection('binder');">View Binder</button></div>`).join('');
+}
+
+function isRarePlus(r) {
+  const low = (r || 'Standard').toLowerCase().trim();
+  return low && !['common', 'uncommon', 'standard', 'none', 'promo'].includes(low);
 }
 
 function renderRares() {
   const allHits = [];
-  allBinders.forEach(b => (b.cards || []).forEach(c => {
-    const r = c.Rarity || 'Standard';
-    if (!['Common', 'Uncommon', 'Standard', 'None'].includes(r)) allHits.push({ owner: b.twitch_username, ...c });
-  }));
-  const tSelect = document.getElementById('rareTrainerFilter'), rSelect = document.getElementById('rareRarityFilter');
-  const curTrainer = tSelect.value, curRarity = rSelect.value;
+  allBinders.forEach(b => (b.cards || []).forEach(c => { if (isRarePlus(c.Rarity)) allHits.push({ owner: b.twitch_username, ...c }); }));
+  const tSel = document.getElementById('rareTrainerFilter'), sSel = document.getElementById('rareSetFilter'), rSel = document.getElementById('rareRarityFilter');
+  const curT = tSel.value, curS = sSel.value, curR = rSel.value;
   const owners = [...new Set(allHits.map(h => h.owner))].sort((a, b) => a.localeCompare(b));
-  tSelect.innerHTML = `<option value="">All Trainers (${owners.length})</option>` + owners.map(o => `<option value="${o}">${o}</option>`).join('');
-  tSelect.value = owners.includes(curTrainer) ? curTrainer : '';
+  tSel.innerHTML = `<option value="">All Trainers (${owners.length})</option>` + owners.map(o => `<option value="${o}">${o}</option>`).join('');
+  tSel.value = owners.includes(curT) ? curT : '';
+  const sets = [...new Set(allHits.map(h => h.Set))].sort((a, b) => a.localeCompare(b));
+  sSel.innerHTML = `<option value="">All Sets (${sets.length})</option>` + sets.map(s => `<option value="${s}">${s}</option>`).join('');
+  sSel.value = sets.includes(curS) ? curS : '';
   const rarities = [...new Set(allHits.map(h => h.Rarity))].sort();
-  rSelect.innerHTML = `<option value="">All Rare+ Tiers</option>` + rarities.map(r => `<option value="${r}">${r}</option>`).join('');
-  rSelect.value = rarities.includes(curRarity) ? curRarity : '';
-  const filtered = allHits.filter(h => (!tSelect.value || h.owner === tSelect.value) && (!rSelect.value || h.Rarity === rSelect.value));
-  document.getElementById('raresCountLabel').textContent = `✨ Rare & Ultra Rare Pulls (${filtered.reduce((s, c) => s + c.Count, 0)} Total • ${filtered.length} Unique)`;
+  rSel.innerHTML = `<option value="">All Rare+ Tiers</option>` + rarities.map(r => `<option value="${r}">${r}</option>`).join('');
+  rSel.value = rarities.includes(curR) ? curR : '';
+  const q = (document.getElementById('rareSearchInput').value || '').trim().toLowerCase();
+  const filtered = allHits.filter(h => (!tSel.value || h.owner === tSel.value) && (!sSel.value || h.Set === sSel.value) && (!rSel.value || h.Rarity === rSel.value) && (!q || h.Name.toLowerCase().includes(q) || h.Set.toLowerCase().includes(q)));
+  document.getElementById('raresCountLabel').textContent = `✨ Rare & Secret Rare Showcase (${filtered.reduce((s, c) => s + c.Count, 0)} Total • ${filtered.length} Unique)`;
   const grid = document.getElementById('raresGrid');
   if (!filtered.length) { grid.innerHTML = `<p style="color:var(--muted);">No rare hits found for that filter.</p>`; return; }
-  grid.innerHTML = filtered.map(c => `<div class="card"><div class="badge">${c.owner}${c.Count > 1 ? ` (x${c.Count})` : ''}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" loading="lazy" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
+  grid.innerHTML = filtered.map(c => `<div class="card" style="border-color:rgba(250,204,21,0.35);"><div class="badge" style="background:linear-gradient(135deg,#eab308,#9333ea);">${c.owner}${c.Count > 1 ? ` (x${c.Count})` : ''}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" loading="lazy" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
   grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
 }
 async function loadHistory() {
@@ -406,24 +418,44 @@ async function submitTrade() {
 
 async function loadTrades() {
   const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
-  const myId = currentUser?.user_metadata?.provider_id, incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
+  const myId = currentUser?.user_metadata?.provider_id;
+  const incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
   document.getElementById('tradeBadge').textContent = incomingCount ? `(${incomingCount})` : '';
   const list = document.getElementById('tradesList');
-  if (!trades || !trades.length) { list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`; return; }
+  if (!trades || !trades.length) {
+    list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`;
+    return;
+  }
   list.innerHTML = trades.map(t => {
     const offImg = `<img src="${t.offered_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.offered_card.Name)}" data-set="${encodeURIComponent(t.offered_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;">`;
     const reqImg = `<img src="${t.requested_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.requested_card.Name)}" data-set="${encodeURIComponent(t.requested_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;">`;
-    const btns = t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : (t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : '');
-    return `<div class="trade-box"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="text-align:center;width:110px;">${offImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.offered_card.Name}</strong><br><span style="color:var(--muted);">${t.offered_card.Set}</span></div></div><div style="font-size:1.3rem;font-weight:800;color:var(--red);">⇄</div><div style="text-align:center;width:110px;">${reqImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.requested_card.Name}</strong><br><span style="color:var(--muted);">${t.requested_card.Set}</span></div></div><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}]<br><span style="color:var(--muted);">➔ wants</span> <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] <span style="color:var(--muted);">from</span> <strong>${t.to_username}</strong></div></div><div>${btns}</div></div>`;
+    const btns = t.to_user_id === myId
+      ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>`
+      : (t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : '');
+    return `<div class="trade-box">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="text-align:center;width:110px;">${offImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.offered_card.Name}</strong><br><span style="color:var(--muted);">${t.offered_card.Set}</span></div></div>
+        <div style="font-size:1.3rem;font-weight:800;color:var(--red);">⇄</div>
+        <div style="text-align:center;width:110px;">${reqImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.requested_card.Name}</strong><br><span style="color:var(--muted);">${t.requested_card.Set}</span></div></div>
+        <div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}]<br><span style="color:var(--muted);">➔ wants</span> <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] <span style="color:var(--muted);">from</span> <strong>${t.to_username}</strong></div>
+      </div>
+      <div>${btns}</div>
+    </div>`;
   }).join('');
   list.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
 }
 
 async function respondTrade(tradeId, accept) {
-  if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
-  else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
+  if (accept) {
+    const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId });
+    if (error) { alert('Trade failed: ' + error.message); return; }
+    alert('Trade completed! Cards swapped.');
+  } else {
+    await db.from('trades').update({ status: 'declined' }).eq('id', tradeId);
+  }
   location.reload();
 }
+
 function switchTab(tab) { openSection(tab); }
 </script>
 </body>
