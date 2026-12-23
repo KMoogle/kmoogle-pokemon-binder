@@ -110,8 +110,9 @@
   <div id="raresView" class="section-view" style="display:none;">
     <div class="stats-bar" style="border-color:rgba(250,204,21,0.45);">
       <strong id="raresCountLabel" style="color:#facc15;">✨ Rare & Secret Rare Showcase</strong>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <select id="rareTrainerFilter" onchange="renderRares()"><option value="">All Trainers</option></select>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input type="text" id="rareTrainerSearch" list="rareTrainerList" placeholder="All Trainers (type or pick)..." oninput="renderRares()" onfocus="this.select()" style="width:205px;" autocomplete="off">
+        <datalist id="rareTrainerList"></datalist>
         <select id="rareSetFilter" onchange="renderRares()"><option value="">All Sets</option></select>
         <select id="rareRarityFilter" onchange="renderRares()"><option value="">All Rare+ Tiers</option></select>
         <input type="text" id="rareSearchInput" oninput="renderRares()" placeholder="Search rare Pokémon..." style="width:170px;">
@@ -154,6 +155,12 @@ const imageCache = {};
 const setMetaCache = {};
 let db, allBinders = [], currentUser = null, selectedBinder = null, pages = [], currentPage = 0, pendingTargetCard = null;
 
+function isValidTrainer(b) {
+  if (!b || !b.twitch_username) return false;
+  if (b.twitch_user_id === '0') return false;
+  return !/^viewer_\d+$/i.test(b.twitch_username.trim());
+}
+
 function toggleMenu(open) {
   document.getElementById('sideDrawer').style.display = open ? 'flex' : 'none';
   document.getElementById('drawerBg').style.display = open ? 'block' : 'none';
@@ -184,7 +191,7 @@ async function init() {
   currentUser = session?.user || null;
   renderAuth();
   const { data: binders } = await db.from('binders').select('*').order('twitch_username');
-  allBinders = binders || [];
+  allBinders = (binders || []).filter(isValidTrainer);
   const select = document.getElementById('userSelect');
   const renderDropdown = (list) => { select.innerHTML = list.map(b => `<option value="${b.twitch_user_id}">${b.twitch_username} (${(b.cards || []).reduce((s, c) => s + c.Count, 0)} cards)</option>`).join(''); };
   renderDropdown(allBinders);
@@ -360,7 +367,7 @@ function closeZoom() { document.getElementById('zoomModal').style.display = 'non
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeZoom(); });
 
 function renderLeaderboard() {
-  const ranked = allBinders.map(b => { const cards = b.cards || []; return { id: b.twitch_user_id, name: b.twitch_username, total: cards.reduce((s, c) => s + c.Count, 0), unique: cards.length, rares: cards.filter(c => c.Rarity && !['Common', 'Uncommon', 'Standard', 'None'].includes(c.Rarity)).reduce((s, c) => s + c.Count, 0) }; }).sort((a, b) => b.total - a.total);
+  const ranked = allBinders.map(b => { const cards = b.cards || []; return { id: b.twitch_user_id, name: b.twitch_username, total: cards.reduce((s, c) => s + c.Count, 0), unique: cards.length, rares: cards.filter(c => isRarePlus(c.Rarity)).reduce((s, c) => s + c.Count, 0) }; }).sort((a, b) => b.total - a.total);
   document.getElementById('leaderboardList').innerHTML = ranked.map((r, i) => `<div class="panel-box"><div><strong>#${i + 1} ${r.name}</strong> — ${r.total} Total Cards (${r.unique} Unique • ${r.rares} Rare+)</div><button class="primary" onclick="document.getElementById('userSelect').value='${r.id}';loadSelectedBinder();openSection('binder');">View Binder</button></div>`).join('');
 }
 
@@ -372,19 +379,20 @@ function isRarePlus(r) {
 function renderRares() {
   const allHits = [];
   allBinders.forEach(b => (b.cards || []).forEach(c => { if (isRarePlus(c.Rarity)) allHits.push({ owner: b.twitch_username, ...c }); }));
-  const tSel = document.getElementById('rareTrainerFilter'), sSel = document.getElementById('rareSetFilter'), rSel = document.getElementById('rareRarityFilter');
-  const curT = tSel.value, curS = sSel.value, curR = rSel.value;
+  const tInput = document.getElementById('rareTrainerSearch'), tList = document.getElementById('rareTrainerList');
+  const sSel = document.getElementById('rareSetFilter'), rSel = document.getElementById('rareRarityFilter');
+  const curS = sSel.value, curR = rSel.value;
   const owners = [...new Set(allHits.map(h => h.owner))].sort((a, b) => a.localeCompare(b));
-  tSel.innerHTML = `<option value="">All Trainers (${owners.length})</option>` + owners.map(o => `<option value="${o}">${o}</option>`).join('');
-  tSel.value = owners.includes(curT) ? curT : '';
+  tList.innerHTML = `<option value="">All Trainers (${owners.length})</option>` + owners.map(o => `<option value="${o}">`).join('');
   const sets = [...new Set(allHits.map(h => h.Set))].sort((a, b) => a.localeCompare(b));
   sSel.innerHTML = `<option value="">All Sets (${sets.length})</option>` + sets.map(s => `<option value="${s}">${s}</option>`).join('');
   sSel.value = sets.includes(curS) ? curS : '';
   const rarities = [...new Set(allHits.map(h => h.Rarity))].sort();
   rSel.innerHTML = `<option value="">All Rare+ Tiers</option>` + rarities.map(r => `<option value="${r}">${r}</option>`).join('');
   rSel.value = rarities.includes(curR) ? curR : '';
+  const tQuery = (tInput.value || '').trim().toLowerCase();
   const q = (document.getElementById('rareSearchInput').value || '').trim().toLowerCase();
-  const filtered = allHits.filter(h => (!tSel.value || h.owner === tSel.value) && (!sSel.value || h.Set === sSel.value) && (!rSel.value || h.Rarity === rSel.value) && (!q || h.Name.toLowerCase().includes(q) || h.Set.toLowerCase().includes(q)));
+  const filtered = allHits.filter(h => (!tQuery || h.owner.toLowerCase().includes(tQuery)) && (!sSel.value || h.Set === sSel.value) && (!rSel.value || h.Rarity === rSel.value) && (!q || h.Name.toLowerCase().includes(q) || h.Set.toLowerCase().includes(q)));
   document.getElementById('raresCountLabel').textContent = `✨ Rare & Secret Rare Showcase (${filtered.reduce((s, c) => s + c.Count, 0)} Total • ${filtered.length} Unique)`;
   const grid = document.getElementById('raresGrid');
   if (!filtered.length) { grid.innerHTML = `<p style="color:var(--muted);">No rare hits found for that filter.</p>`; return; }
