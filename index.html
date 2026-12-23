@@ -67,10 +67,7 @@
 <div id="setCornerStamp"></div>
 <div class="drawer-bg" id="drawerBg" onclick="toggleMenu(false)"></div>
 <div class="drawer" id="sideDrawer" style="display:none;">
-  <div style="display:flex;justify-content:space-between;align-items:center;">
-    <h2>KMoogle's Hub</h2>
-    <button onclick="toggleMenu(false)">✕</button>
-  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;"><h2>KMoogle's Hub</h2><button onclick="toggleMenu(false)">✕</button></div>
   <button onclick="openSection('binder')">📖 Visual Binder</button>
   <button onclick="openSection('trades')">🔄 Trade Center</button>
   <button onclick="openSection('leaderboard')">🏆 Top Collectors</button>
@@ -85,10 +82,11 @@
     <div class="header-right" id="authArea"></div>
   </div>
   <div class="controls">
-    <input type="text" id="trainerFilter" placeholder="Filter trainers..." style="width:155px;">
+    <input type="text" id="trainerFilter" placeholder="Filter trainers..." style="width:150px;">
     <select id="userSelect"></select>
+    <select id="setFilter"><option value="">All Sets</option></select>
     <select id="rarityFilter"><option value="">All Rarities</option></select>
-    <input type="text" id="searchInput" placeholder="Search Pokémon or Set...">
+    <input type="text" id="searchInput" placeholder="Search Pokémon...">
   </div>
 </header>
 <div class="container">
@@ -107,7 +105,16 @@
   </div>
   <div id="tradesView" class="section-view" style="display:none;"><div id="tradesList"></div></div>
   <div id="leaderboardView" class="section-view" style="display:none;"><div id="leaderboardList"></div></div>
-  <div id="raresView" class="section-view" style="display:none;"><div class="stats-bar"><strong>✨ Rare & Ultra Rare Pulls Across the Lair</strong></div><div class="grid" id="raresGrid"></div></div>
+  <div id="raresView" class="section-view" style="display:none;">
+    <div class="stats-bar">
+      <strong id="raresCountLabel">✨ Rare & Ultra Rare Pulls Across the Lair</strong>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <select id="rareTrainerFilter" onchange="renderRares()"><option value="">All Trainers</option></select>
+        <select id="rareRarityFilter" onchange="renderRares()"><option value="">All Rare+ Tiers</option></select>
+      </div>
+    </div>
+    <div class="grid" id="raresGrid"></div>
+  </div>
   <div id="historyView" class="section-view" style="display:none;"><div id="historyList"></div></div>
   <div id="commandsView" class="section-view" style="display:none;">
     <div class="panel-box" style="display:block;line-height:1.7;">
@@ -186,12 +193,12 @@ async function init() {
     renderDropdown(filtered);
     if (filtered.length > 0) { select.value = filtered.at(0).twitch_user_id; loadSelectedBinder(); }
   });
+  document.getElementById('setFilter').addEventListener('change', () => { currentPage = 0; buildPages(); });
   document.getElementById('rarityFilter').addEventListener('change', () => { currentPage = 0; buildPages(); });
   document.getElementById('searchInput').addEventListener('input', () => { currentPage = 0; buildPages(); });
   loadSelectedBinder();
   loadTrades();
 }
-
 function renderAuth() {
   const area = document.getElementById('authArea');
   if (currentUser) { const name = currentUser.user_metadata?.preferred_username || currentUser.user_metadata?.name || 'Trainer'; area.innerHTML = `<span>${name}</span><button onclick="logout()">Logout</button>`; }
@@ -206,25 +213,36 @@ function loadSelectedBinder() {
   const rf = document.getElementById('rarityFilter');
   const rarities = [...new Set((selectedBinder?.cards || []).map(c => c.Rarity || 'Standard'))].sort();
   rf.innerHTML = `<option value="">All Rarities</option>` + rarities.map(r => `<option value="${r}">${r}</option>`).join('');
+
+  const sf = document.getElementById('setFilter');
+  const setMap = {};
+  (selectedBinder?.cards || []).forEach(c => { if (!setMap[c.Set] || normalizeDate(c.ReleaseDate) < setMap[c.Set]) setMap[c.Set] = normalizeDate(c.ReleaseDate); });
+  const sortedSets = Object.keys(setMap).sort((a, b) => setMap[a].localeCompare(setMap[b]) || a.localeCompare(b));
+  sf.innerHTML = `<option value="">All Sets (${sortedSets.length})</option>` + sortedSets.map(s => `<option value="${s}">${s}</option>`).join('');
+
   currentPage = 0;
   buildPages();
 }
 
 function normalizeDate(d) { if (!d) return '9999-12-31'; const c = String(d).replace(/\//g, '-').trim(); return /^\d{4}-\d{2}-\d{2}/.test(c) ? c.slice(0, 10) : '9999-12-31'; }
 function getCardNum(c) { if (!c.ImageUrl) return 999999; const m = c.ImageUrl.match(/\/(\d+)(?:_hires)?\.(?:png|jpg|webp)|\/(\d+)\/high\./i); const n = m ? parseInt(m[1] || m[2], 10) : NaN; return isNaN(n) ? 999999 : n; }
+
 function buildPages() {
   if (!selectedBinder) return;
   const query = document.getElementById('searchInput').value.trim().toLowerCase();
   const rarityVal = document.getElementById('rarityFilter').value;
+  const setVal = document.getElementById('setFilter').value;
   const cards = (selectedBinder.cards || []).filter(c => {
     const matchText = !query || c.Name.toLowerCase().includes(query) || c.Set.toLowerCase().includes(query);
     const matchRarity = !rarityVal || (c.Rarity || 'Standard') === rarityVal;
-    return matchText && matchRarity;
+    const matchSet = !setVal || c.Set === setVal;
+    return matchText && matchRarity && matchSet;
   });
-  document.getElementById('statsBar').innerHTML = `<div><strong>${selectedBinder.twitch_username}'s Collection</strong> — ${cards.reduce((s, c) => s + c.Count, 0)} Total Cards (${cards.length} Unique)${rarityVal ? ` • Filtered: ${rarityVal}` : ''}</div>`;
-  if (query || rarityVal) {
-    const label = [rarityVal, query ? `"${query}"` : ''].filter(Boolean).join(' • ');
-    pages = [{ title: `Filtered: ${label}`, cards: cards.sort((a, b) => a.Name.localeCompare(b.Name)) }];
+  const activeTags = [setVal, rarityVal].filter(Boolean).join(' • ');
+  document.getElementById('statsBar').innerHTML = `<div><strong>${selectedBinder.twitch_username}'s Collection</strong> — ${cards.reduce((s, c) => s + c.Count, 0)} Total Cards (${cards.length} Unique)${activeTags ? ` • Filtered: ${activeTags}` : ''}</div>`;
+  if (query || rarityVal || setVal) {
+    const label = [activeTags, query ? `"${query}"` : ''].filter(Boolean).join(' • ');
+    pages = [{ title: setVal || `Filtered: ${label}`, cards: cards.sort((a, b) => (getCardNum(a) - getCardNum(b)) || a.Name.localeCompare(b.Name)) }];
   } else {
     const grouped = {};
     cards.forEach(c => {
@@ -240,7 +258,6 @@ function buildPages() {
   if (currentPage >= pages.length) currentPage = 0;
   renderPage();
 }
-
 const SET_LOGO_OVERRIDES = { "hidden fates": "https://" + "images.pokemontcg.io" + "/sm115/logo.png", "temporal forces": "https://" + "images.pokemontcg.io" + "/sv5/logo.png" };
 
 function applySetMoodColor(logoUrl) {
@@ -286,6 +303,7 @@ async function updateSetBackdrop(page) {
   stamp.style.backgroundImage = logoUrl ? `url("${logoUrl}")` : 'none';
   applySetMoodColor(logoUrl);
 }
+
 function renderPage() {
   const grid = document.getElementById('cardGrid');
   if (!pages.length || !pages[currentPage].cards.length) { grid.innerHTML = `<p style="color:var(--muted);">No cards found.</p>`; document.getElementById('pageLabel').textContent = 'Page 0 of 0'; return; }
@@ -304,7 +322,6 @@ function renderPage() {
   document.getElementById('prevBtn').disabled = currentPage === 0;
   document.getElementById('nextBtn').disabled = currentPage >= pages.length - 1;
 }
-
 async function fixCardImage(imgEl) {
   if (imgEl.dataset.tried) return;
   imgEl.dataset.tried = "1";
@@ -342,13 +359,26 @@ function renderLeaderboard() {
 }
 
 function renderRares() {
-  const hits = []; allBinders.forEach(b => (b.cards || []).forEach(c => { if (c.Rarity && !['Common', 'Uncommon', 'Standard'].includes(c.Rarity)) hits.push({ owner: b.twitch_username, ...c }); }));
+  const allHits = [];
+  allBinders.forEach(b => (b.cards || []).forEach(c => {
+    const r = c.Rarity || 'Standard';
+    if (!['Common', 'Uncommon', 'Standard', 'None'].includes(r)) allHits.push({ owner: b.twitch_username, ...c });
+  }));
+  const tSelect = document.getElementById('rareTrainerFilter'), rSelect = document.getElementById('rareRarityFilter');
+  const curTrainer = tSelect.value, curRarity = rSelect.value;
+  const owners = [...new Set(allHits.map(h => h.owner))].sort((a, b) => a.localeCompare(b));
+  tSelect.innerHTML = `<option value="">All Trainers (${owners.length})</option>` + owners.map(o => `<option value="${o}">${o}</option>`).join('');
+  tSelect.value = owners.includes(curTrainer) ? curTrainer : '';
+  const rarities = [...new Set(allHits.map(h => h.Rarity))].sort();
+  rSelect.innerHTML = `<option value="">All Rare+ Tiers</option>` + rarities.map(r => `<option value="${r}">${r}</option>`).join('');
+  rSelect.value = rarities.includes(curRarity) ? curRarity : '';
+  const filtered = allHits.filter(h => (!tSelect.value || h.owner === tSelect.value) && (!rSelect.value || h.Rarity === rSelect.value));
+  document.getElementById('raresCountLabel').textContent = `✨ Rare & Ultra Rare Pulls (${filtered.reduce((s, c) => s + c.Count, 0)} Total • ${filtered.length} Unique)`;
   const grid = document.getElementById('raresGrid');
-  if (!hits.length) { grid.innerHTML = `<p style="color:var(--muted);">No rare hits found yet.</p>`; return; }
-  grid.innerHTML = hits.slice(0, 60).map(c => `<div class="card"><div class="badge">${c.owner}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
+  if (!filtered.length) { grid.innerHTML = `<p style="color:var(--muted);">No rare hits found for that filter.</p>`; return; }
+  grid.innerHTML = filtered.map(c => `<div class="card"><div class="badge">${c.owner}${c.Count > 1 ? ` (x${c.Count})` : ''}</div><img src="${c.ImageUrl || ''}" data-name="${encodeURIComponent(c.Name)}" data-set="${encodeURIComponent(c.Set)}" loading="lazy" onerror="fixCardImage(this)" onclick="openZoom(this)" style="cursor:zoom-in;"><div class="card-name">${c.Name}</div><div class="card-meta">${c.Set} • ${c.Rarity}</div></div>`).join('');
   grid.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
 }
-
 async function loadHistory() {
   const { data: done } = await db.from('trades').select('*').eq('status', 'accepted').order('created_at', { ascending: false }).limit(30);
   const el = document.getElementById('historyList');
@@ -376,44 +406,24 @@ async function submitTrade() {
 
 async function loadTrades() {
   const { data: trades } = await db.from('trades').select('*').eq('status', 'pending').order('created_at', { ascending: false });
-  const myId = currentUser?.user_metadata?.provider_id;
-  const incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
+  const myId = currentUser?.user_metadata?.provider_id, incomingCount = Array.isArray(trades) ? trades.filter(t => t.to_user_id === myId).length : 0;
   document.getElementById('tradeBadge').textContent = incomingCount ? `(${incomingCount})` : '';
   const list = document.getElementById('tradesList');
-  if (!trades || !trades.length) {
-    list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`;
-    return;
-  }
+  if (!trades || !trades.length) { list.innerHTML = `<p style="color:var(--muted);">No active trade offers right now.</p>`; return; }
   list.innerHTML = trades.map(t => {
     const offImg = `<img src="${t.offered_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.offered_card.Name)}" data-set="${encodeURIComponent(t.offered_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;">`;
     const reqImg = `<img src="${t.requested_card.ImageUrl || ''}" data-name="${encodeURIComponent(t.requested_card.Name)}" data-set="${encodeURIComponent(t.requested_card.Set)}" onerror="fixCardImage(this)" style="width:95px;border-radius:8px;aspect-ratio:2.5/3.5;object-fit:cover;background:#09090d;">`;
-    const btns = t.to_user_id === myId
-      ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>`
-      : (t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : '');
-    return `<div class="trade-box">
-      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-        <div style="text-align:center;width:110px;">${offImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.offered_card.Name}</strong><br><span style="color:var(--muted);">${t.offered_card.Set}</span></div></div>
-        <div style="font-size:1.3rem;font-weight:800;color:var(--red);">⇄</div>
-        <div style="text-align:center;width:110px;">${reqImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.requested_card.Name}</strong><br><span style="color:var(--muted);">${t.requested_card.Set}</span></div></div>
-        <div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}]<br><span style="color:var(--muted);">➔ wants</span> <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] <span style="color:var(--muted);">from</span> <strong>${t.to_username}</strong></div>
-      </div>
-      <div>${btns}</div>
-    </div>`;
+    const btns = t.to_user_id === myId ? `<button class="primary" onclick="respondTrade('${t.id}', true)">Accept</button> <button onclick="respondTrade('${t.id}', false)">Decline</button>` : (t.from_user_id === myId ? `<button onclick="respondTrade('${t.id}', false)">Cancel Offer</button>` : '');
+    return `<div class="trade-box"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="text-align:center;width:110px;">${offImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.offered_card.Name}</strong><br><span style="color:var(--muted);">${t.offered_card.Set}</span></div></div><div style="font-size:1.3rem;font-weight:800;color:var(--red);">⇄</div><div style="text-align:center;width:110px;">${reqImg}<div style="font-size:0.78rem;margin-top:4px;"><strong>${t.requested_card.Name}</strong><br><span style="color:var(--muted);">${t.requested_card.Set}</span></div></div><div><strong>${t.from_username}</strong> offers <strong>${t.offered_card.Name}</strong> [${t.offered_card.Set}]<br><span style="color:var(--muted);">➔ wants</span> <strong>${t.requested_card.Name}</strong> [${t.requested_card.Set}] <span style="color:var(--muted);">from</span> <strong>${t.to_username}</strong></div></div><div>${btns}</div></div>`;
   }).join('');
   list.querySelectorAll('img').forEach(img => { if (!img.getAttribute('src')) fixCardImage(img); });
 }
 
 async function respondTrade(tradeId, accept) {
-  if (accept) {
-    const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId });
-    if (error) { alert('Trade failed: ' + error.message); return; }
-    alert('Trade completed! Cards swapped.');
-  } else {
-    await db.from('trades').update({ status: 'declined' }).eq('id', tradeId);
-  }
+  if (accept) { const { error } = await db.rpc('execute_trade', { trade_uuid: tradeId }); if (error) { alert('Trade failed: ' + error.message); return; } alert('Trade completed! Cards swapped.'); }
+  else { await db.from('trades').update({ status: 'declined' }).eq('id', tradeId); }
   location.reload();
 }
-
 function switchTab(tab) { openSection(tab); }
 </script>
 </body>
